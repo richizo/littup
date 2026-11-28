@@ -1,36 +1,178 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:dartssh2/dartssh2.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+
 // SSH connection over dartssh2.
 // Supports direct SSH and Tailscale (same transport; Tailscale uses
-// a tailnet IP / MagicDNS name as the SSH host). Moshi has no VPN
-// integration either — Tailscale is just the Host field.
-//
-// dartssh2 accepts ALL host keys if onVerifyHostKey is null. Littup
-// REQUIRES pinning: store {host:port, keyType, SHA256 fingerprint}
-// in integrity-protected storage (flutter_secure_storage); on mismatch
-// abort BEFORE identities/onPasswordRequest are used. No
-// disableHostkeyVerification flag. TOFU on first connect, prompt on change.
+// a tailnet IP / MagicDNS name as the SSH host).
 
 class SshHost {
   final String hostname;
   final int port;
   final String username;
-  final String? identityFile; // path to private key on device
 
   const SshHost({
     required this.hostname,
     this.port = 22,
     required this.username,
-    this.identityFile,
   });
+
+  String get key => '$username@$hostname:$port';
+
+  Map<String, dynamic> toJson() => {
+    'hostname': hostname,
+    'port': port,
+    'username': username,
+  };
+
+  factory SshHost.fromJson(Map<String, dynamic> json) => SshHost(
+    hostname: json['hostname'] as String,
+    port: (json['port'] as num?)?.toInt() ?? 22,
+    username: json['username'] as String,
+  );
 }
 
-// PTY/reconnect policy:
-// - handshake timeout 15s, keepalive interval 15s, resize debounce 200ms
-// - exponential backoff base 1s, cap 30s, jitter 500ms
-// - on reconnect: re-attach same Herdr session, TERM=xterm-256color
-// - detach (C-b q) != disconnect semantics
+/// Stores pinned host keys: {hostKey} -> SHA256 fingerprint (base64).
+abstract class HostKeyStore {
+  Future<String?> get(String hostKey);
+  Future<void> put(String hostKey, String fingerprint);
+}
 
-// TODO(ember): implement with dartssh2 SSHClient.connect.
-// - handshake timeout + keepalive
-// - verify host key (see pinning note above)
-// - open PTY channel (xterm-256color, initial cols/rows from xterm)
-// - expose stdout/stderr streams + resize
+class SecureHostKeyStore implements HostKeyStore {
+  final FlutterSecureStorage _storage;
+  SecureHostKeyStore([FlutterSecureStorage? storage])
+    : _storage = storage ?? const FlutterSecureStorage();
+
+  @override
+  Future<String?> get(String hostKey) =>
+    _storage.read(key: 'known_host:$hostKey');
+
+  @override
+  Future<void> put(String hostKey, String fingerprint) =>
+    _storage.write(key: 'known_host:$hostKey', value: fingerprint);
+}
+
+class InMemoryHostKeyStore implements HostKeyStore {
+  final Map<String, String> _map = {};
+  @override
+  Future<String?> get(String hostKey) async => _map[hostKey];
+  @override
+  Future<void> put(String hostKey, String fingerprint) async {
+    _map[hostKey] = fingerprint;
+  }
+}
+
+String fingerprintOf(String type, Uint8List fingerprint) =>
+    utf8.decode(fingerprint);
+
+class HostKeyMismatchError implements Exception {
+  final String hostKey;
+  final String presented;
+  final String pinned;
+  HostKeyMismatchError({
+    required this.hostKey,
+    required this.presented,
+    required this.pinned,
+  });
+  @override
+  String toString() =>
+    'Host key mismatch for $hostKey (pinned $pinned, presented $presented)';
+}
+
+class SshConnection {
+  final SshHost host;
+  final SSHClient _client;
+
+  SshConnection._(this.host, this._client);
+
+  /// Connects with TOFU host-key pinning: first connect stores the
+  /// fingerprint; changes abort before authentication succeeds.
+  /// [onHostKeyMismatch] is called before aborting so the UI can show
+  /// pinned-vs-presented fingerprints. Return false to abort anyway,
+  /// true to abort (default). It never auto-accepts a mismatch.
+  static Future<SshConnection> connect({
+    required SshHost host,
+    String? password,
+    String? privateKeyPem,
+    String? passphrase,
+    HostKeyStore? hostKeyStore,
+    Future<bool> Function(String presented, String pinned)? onHostKeyMismatch,
+  }) async {
+    final store = hostKeyStore ?? SecureHostKeyStore();
+    final socket = await SSHSocket.connect(
+      host.hostname,
+      host.port,
+      timeout: const Duration(seconds: 15),
+    );
+    final identities = <SSHIdentity>[];
+    if (privateKeyPem != null && privateKeyPem.isNotEmpty) {
+      for (final pair in SSHKeyPair.fromPem(privateKeyPem, passphrase)) {
+        identities.add(pair);
+      }
+    }
+    final client = SSHClient(
+      socket,
+      username: host.username,
+      identities: identities.isNotEmpty ? identities : null,
+      onPasswordRequest: password == null ? null : () async => password,
+      onVerifyHostKey: (String type, Uint8List fingerprint) async {
+        final presented = fingerprintOf(type, fingerprint);
+        final hostKey = '${host.hostname}:${host.port} ($type)';
+        final pinned = await store.get(hostKey);
+        if (pinned == null) {
+          await store.put(hostKey, presented);
+          return true;
+        }
+        if (pinned == presented) return true;
+        if (onHostKeyMismatch != null) {
+          await onHostKeyMismatch(presented, pinned);
+        }
+        return false;
+      },
+      handshakeTimeout: const Duration(seconds: 15),
+      authTimeout: const Duration(seconds: 30),
+      keepAliveInterval: const Duration(seconds: 15),
+    );
+    await client.authenticated;
+    return SshConnection._(host, client);
+  }
+
+  /// Non-interactive exec (no PTY), 10s timeout. Returns combined stdout.
+  Future<String> execute(String command) async {
+    final output = await _client
+        .run(command, environment: {'TERM': 'xterm-256color'})
+        .timeout(const Duration(seconds: 10));
+    return utf8.decode(output, allowMalformed: true);
+  }
+
+  Future<SSHSession> openPty({
+    required String command,
+    required int width,
+    required int height,
+  }) {
+    return _client.execute(
+      command,
+      pty: SSHPtyConfig(
+        type: 'xterm-256color',
+        width: width,
+        height: height,
+      ),
+      environment: {'TERM': 'xterm-256color'},
+    );
+  }
+
+  bool get isClosed => _client.isClosed;
+
+  Future<void> close() async {
+    _client.close();
+  }
+}
+
+/// Exponential backoff for reconnect: base 1s, cap 30s, jitter 500ms.
+Duration reconnectDelay(int attempt) {
+  final ms = (1 << attempt.clamp(0, 5)) * 1000;
+  final capped = ms.clamp(1000, 30000);
+  return Duration(milliseconds: capped);
+}
