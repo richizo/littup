@@ -1,0 +1,30 @@
+name: littup
+description: "littup — Android client to control Herdr sessions on your machine over SSH/Tailscale."
+publish_to: 'none'
+version: 0.1.0+1
+
+environment:
+  sdk: ^3.3.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+  # SSH client (pure Dart) — host auth, PTY channels, key auth.
+  dartssh2: ^3.0.0
+  # Terminal emulator (xterm rendering, SGR, scrollback).
+  xterm: ^3.0.0
+  # Secure storage for SSH identity + known_hosts fingerprints (Android Keystore).
+  flutter_secure_storage: ^9.0.0
+  # Deep links (littup://herdr?workspace=&session=).
+  app_links: ^6.0.0
+  # Local notifications for foreground hook events.
+  flutter_local_notifications: ^17.0.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^3.0.0
+  test: ^1.24.0
+
+flutter:
+  uses-material-design: true
