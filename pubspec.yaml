@@ -12,7 +12,7 @@ dependencies:
   # SSH client (pure Dart) — host auth, PTY channels, key auth.
   dartssh2: ^3.0.0
   # Terminal emulator (xterm rendering, SGR, scrollback).
-  xterm: ^3.0.0
+  xterm: ^4.0.0
   # Secure storage for SSH identity + known_hosts fingerprints (Android Keystore).
   flutter_secure_storage: ^9.0.0
   # Deep links (littup://herdr?workspace=&session=).

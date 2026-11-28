@@ -1,12 +1,8 @@
+import 'dart:convert';
+
+import 'package:littup/ssh/ssh_connection.dart';
+
 // Herdr integration via SSH exec + PTY attach.
-//
-// Detection (non-interactive, no PTY, timeout 10s):
-//   herdr session list --json
-// Schema: {"sessions":[{name,default,running,session_dir,socket_path}]}
-//
-// Attach (interactive PTY):
-//   herdr session attach <name>   (named)
-//   herdr                         (default session)
 
 class HerdrSessionInfo {
   final String name;
@@ -14,6 +10,7 @@ class HerdrSessionInfo {
   final bool running;
   final String? sessionDir;
   final String? socketPath;
+
   const HerdrSessionInfo({
     required this.name,
     required this.isDefault,
@@ -21,19 +18,62 @@ class HerdrSessionInfo {
     this.sessionDir,
     this.socketPath,
   });
+
+  factory HerdrSessionInfo.fromJson(Map<String, dynamic> json) {
+    return HerdrSessionInfo(
+      name: json['name'] as String,
+      isDefault: (json['default'] as bool?) ?? false,
+      running: (json['running'] as bool?) ?? false,
+      sessionDir: json['session_dir'] as String?,
+      socketPath: json['socket_path'] as String?,
+    );
+  }
 }
+
+/// Parses `herdr session list --json` output.
+/// Schema: {"sessions":[{name,default,running,session_dir,socket_path}]}
+List<HerdrSessionInfo> parseSessionsJson(String raw) {
+  final trimmed = raw.trim();
+  if (trimmed.isEmpty) return const [];
+  final decoded = jsonDecode(trimmed) as Map<String, dynamic>;
+  final sessions = decoded['sessions'] as List<dynamic>? ?? const [];
+  return sessions
+      .map((e) => HerdrSessionInfo.fromJson(Map<String, dynamic>.from(e as Map)))
+      .toList();
+}
+
+/// Only running servers are shown; the always-emitted stopped "default"
+/// entry is filtered, same as Moshi.
+List<HerdrSessionInfo> runningSessions(String raw) =>
+    parseSessionsJson(raw).where((s) => s.running).toList();
 
 class HerdrPrefix {
   // Reads ~/.config/herdr/config.toml: [keys] prefix = "ctrl+b"
-  // or prefix = ["ctrl+space", "ctrl+s"]. Single string cannot
-  // represent this; model as list of byte sequences.
+  // or prefix = ["ctrl+space", "ctrl+s"].
   final List<String> prefixes;
   const HerdrPrefix({this.prefixes = const ['ctrl+b']});
+
+  /// First prefix as raw bytes for a chord: 'ctrl+b' -> [0x02].
+  /// Supports 'ctrl+<letter>' and 'ctrl+space' (0x00 with ctrl semantics
+  /// as 0x20 per terminal convention; kept simple until full parser).
+  List<int> get firstPrefixBytes => _prefixToBytes(prefixes.first);
+
+  static List<int> _prefixToBytes(String prefix) {
+    final p = prefix.toLowerCase().trim();
+    if (p.startsWith('ctrl+')) {
+      final key = p.substring(5);
+      if (key.length == 1) {
+        // Ctrl-A..Ctrl-Z = 0x01..0x1A
+        return [key.codeUnitAt(0) - 0x60];
+      }
+      if (key == 'space') return [0x00];
+    }
+    throw FormatException('Unsupported prefix: $prefix');
+  }
 }
 
 class HerdrShortcuts {
   // Only Herdr-indexed jumps 1..9 exist (switch_tab=prefix+1..9).
-  // Tabs 10-20 must go through prefix+g goto picker.
   static const Map<String, String> defaults = {
     'newTab': 'C-b c',
     'nextTab': 'C-b n',
@@ -44,4 +84,53 @@ class HerdrShortcuts {
     'killPane': 'C-b x',
     'detach': 'C-b q',
   };
+}
+
+class HerdrException implements Exception {
+  final String message;
+  HerdrException(this.message);
+  @override
+  String toString() => message;
+}
+
+class HerdrClient {
+  final SshConnection connection;
+  final HerdrPrefix prefix;
+
+  HerdrClient(this.connection, {this.prefix = const HerdrPrefix()});
+
+  static const detectionCommand = 'herdr session list --json';
+  static const fallbackPaths = ['herdr', '~/.local/bin/herdr', '/usr/local/bin/herdr'];
+
+  Future<List<HerdrSessionInfo>> listRunning() async {
+    String out;
+    try {
+      out = await connection.execute(detectionCommand);
+    } catch (e) {
+      throw HerdrException(
+        'Herdr detection failed ($e). Check that herdr is on the '
+        'non-interactive SSH PATH (~/.local/bin is common).',
+      );
+    }
+    try {
+      return runningSessions(out);
+    } on FormatException catch (e) {
+      throw HerdrException('Unexpected herdr output: $e');
+    }
+  }
+
+  /// Builds the PTY attach command. [name] must have come from
+  /// [listRunning] (allowlist check; case-sensitive). Never interpolate
+  /// raw user input into a shell.
+  static String buildAttachCommand(String? name, List<HerdrSessionInfo> allowed) {
+    if (name == null || name.isEmpty) return 'herdr';
+    final ok = allowed.any((s) => s.name == name);
+    if (!ok) {
+      throw ArgumentError('Unknown or disallowed session: $name');
+    }
+    return 'herdr session attach $name';
+  }
+
+  String attachCommand(String? name, List<HerdrSessionInfo> allowed) =>
+      buildAttachCommand(name, allowed);
 }
