@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>littup — SSH client para sessões Herdr</title>
+<meta name="description" content="App Android (Flutter) para conectar no Herdr TUI da sua máquina via SSH/Tailscale. Software livre, MIT."/>
+<link rel="icon" type="image/png" href="logo.png"/>
+<style>
+:root {
+  --bg: #0a0a0a;
+  --fg: #00ff41;
+  --muted: #bdbdbd;
+  --card: #111;
+  --border: #222;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  font-family: "JetBrains Mono", "SF Mono", Menlo, Consolas, monospace;
+  background: var(--bg);
+  color: var(--fg);
+}
+header { text-align: center; padding: 64px 20px 32px; }
+.logo { width: min(280px, 70vw); }
+.tagline { color: var(--muted); margin-top: 12px; }
+.badge { display: inline-block; margin-top: 16px; }
+main { max-width: 560px; margin: 0 auto; padding: 0 20px 64px; }
+.shots { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; margin: 24px 0; }
+.shots img { width: 100%; border: 1px solid var(--border); border-radius: 8px; }
+section { margin-top: 48px; }
+h2 { font-size: 1.1rem; border-bottom: 1px solid var(--border); padding-bottom: 8px; }
+ul { line-height: 1.9; color: var(--muted); }
+code { color: var(--fg); }
+.chip { display: inline-block; border: 1px solid var(--border); border-radius: 4px; padding: 2px 8px; margin: 2px 2px 2px 0; font-size: .85em; }
+footer { text-align: center; color: var(--muted); padding: 32px 20px 48px; font-size: .85rem; }
+a { color: var(--fg); }
+.btn { display: inline-block; margin-top: 16px; padding: 10px 20px; border: 1px solid var(--fg); border-radius: 6px; text-decoration: none; }
+</style>
+</head>
+<body>
+<header>
+  <img class="logo" src="logo.png" alt="LittUP logo"/>
+  <p class="tagline">App Android (Flutter) para conectar no Herdr TUI da sua máquina — SSH + Tailscale. MIT.</p>
+  <span class="badge">
+    <a href="https://app.bitrise.io/app/60b30497-18a3-48a5-89c3-66475f5283ba">
+      <img src="https://app.bitrise.io/app/60b30497-18a3-48a5-89c3-66475f5283ba/status.svg" alt="Bitrise status"/>
+    </a>
+  </span>
+  <br/>
+  <a class="btn" href="https://github.com/richizo/littup">GitHub</a>
+  <a class="btn" href="https://app.bitrise.io/app/60b30497-18a3-48a5-89c3-66475f5283ba">Bitrise</a>
+</header>
+<main>
+  <section>
+    <h2>Screenshots</h2>
+    <div class="shots">
+      <img src="connect-matrix.png" alt="Connect (Matrix theme)"/>
+      <img src="themes-picker.png" alt="Theme picker"/>
+      <img src="theme-dracula.png" alt="Dracula theme"/>
+      <img src="theme-coffee.png" alt="Coffee theme"/>
+    </div>
+  </section>
+  <section>
+    <h2>Temas (12 do Moshi)</h2>
+    <span class="chip">Moshi Matrix</span><span class="chip">0x96f</span><span class="chip">Atom One Dark</span><span class="chip">Dracula</span><span class="chip">GitHub Dark</span><span class="chip">Cool Night</span><span class="chip">Ayu</span><span class="chip">Nord</span><span class="chip">3024 Night</span><span class="chip">Adwaita Dark</span><span class="chip">Molokai</span><span class="chip">Coffee</span>
+  </section>
+  <section>
+    <h2>O que faz</h2>
+    <ul>
+      <li>Detecta o Herdr via SSH/Tailscale (<code>herdr session list --json</code>)</li>
+      <li>Session picker (default + nomeadas), terminal com workspaces, tabs e panes</li>
+      <li>Painel de atalhos do prefixo + abas 1–9; gestos swipe/pane/zoom</li>
+      <li>Hooks com polling + notificações; deep links <code>littup://herdr</code></li>
+      <li>Prefixo lido de <code>~/.config/herdr/config.toml</code>; reconnect com backoff</li>
+      <li>Pin de host key com re-TOFU seguro no Keystore</li>
+    </ul>
+  </section>
+  <section>
+    <h2>Comece</h2>
+    <pre>flutter pub get
+flutter run</pre>
+  </section>
+</main>
+<footer>
+  <p>LittUP · MIT · <a href="https://github.com/richizo/littup">richizo/littup</a></p>
+</footer>
+</body>
+</html>
