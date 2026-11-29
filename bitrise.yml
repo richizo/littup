@@ -1,43 +1,74 @@
-format_version: '11'
-default_step_lib_source: https://github.com/bitrise-io/bitrise.yml
-
+app:
+    envs:
+      - BITRISE_FLUTTER_PROJECT_LOCATION: .
+        opts:
+          is_expand: false
+default_step_lib_source: https://github.com/bitrise-io/bitrise-steplib.git
+format_version: "26"
+meta:
+  bitrise.io:
+    machine_type_id: g2.mac.large
+    stack: osx-xcode-27.2.x
+project_type: flutter
 workflows:
   analyze-test:
+    description: |
+      Runs flutter analyze and flutter test.
     steps:
-    - activate-ssh-key@4.1.0:
-        run_if: '{{getenv "SSH_AUTH_SOCK" | default "" | notEmpty}}'
-    - git-clone@8.0.0: {}
-    - install-flutter@0.2.5:
-        inputs:
-        - version: 3.50.1
-    - script@1.2.1:
-        title: Analyze and test
-        inputs:
-        - content: |
-            set -ex
-            flutter analyze
-            flutter test
-    - deploy-to-bitrise-io@2.0.8:
-        inputs:
-        - deploy_path: "$BITRISE_DEPLOY_DIR"
-
+      - git-clone@8: {}
+      - flutter-installer@1:
+          inputs:
+            - version: 3.50.1
+      - restore-dart-cache@3: {}
+      - flutter-analyze@0:
+          inputs:
+            - project_location: $BITRISE_FLUTTER_PROJECT_LOCATION
+      - flutter-test@1:
+          inputs:
+            - project_location: $BITRISE_FLUTTER_PROJECT_LOCATION
+      - save-dart-cache@1: {}
+    triggers:
+      pull_request:
+        - source_branch: '*'
   build-apk:
+    description: |
+      Builds debug APK (fyi.littup) and deploys it.
     steps:
-    - activate-ssh-key@4.1.0:
-        run_if: '{{getenv "SSH_AUTH_SOCK" | default "" | notEmpty}}'
-    - git-clone@8.0.0: {}
-    - install-flutter@0.2.5:
-        inputs:
-        - version: 3.50.1
-    - script@1.2.1:
-        title: Build debug APK
-        inputs:
-        - content: |
-            set -ex
-            flutter pub get
-            flutter build apk --debug
-            mkdir -p $BITRISE_DEPLOY_DIR
-            cp -v build/app/outputs/flutter-apk/app-debug.apk $BITRISE_DEPLOY_DIR/
-    - deploy-to-bitrise-io@2.0.8:
-        inputs:
-        - deploy_path: "$BITRISE_DEPLOY_DIR"
+      - git-clone@8: {}
+      - flutter-installer@1:
+          inputs:
+            - version: 3.50.1
+      - restore-dart-cache@3: {}
+      - flutter-build@1:
+          inputs:
+            - project_location: $BITRISE_FLUTTER_PROJECT_LOCATION
+            - platform: android
+      - deploy-to-bitrise-io@2: {}
+    triggers:
+      push:
+        - branch: main
+  release:
+    description: |
+      Create GitHub Release with the built APK on version tags (v*).
+      Requires GITHUB_RELEASE_TOKEN secret in Bitrise.
+    steps:
+      - git-clone@8: {}
+      - flutter-installer@1:
+          inputs:
+            - version: 3.50.1
+      - restore-dart-cache@3: {}
+      - flutter-build@1:
+          inputs:
+            - project_location: $BITRISE_FLUTTER_PROJECT_LOCATION
+            - platform: android
+      - github-release@0.9.3:
+          inputs:
+            - api_token: $GITHUB_RELEASE_TOKEN
+            - username: richizo
+            - tag: $BITRISE_GIT_TAG
+            - name: littup $BITRISE_GIT_TAG
+            - body: Custom Littup - SSH client for Herdr sessions.
+            - generate_release_notes: "yes"
+    triggers:
+      tag:
+        - glob: 'v*'
