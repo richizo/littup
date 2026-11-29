@@ -1,0 +1,43 @@
+format_version: '11'
+default_step_lib_source: https://github.com/bitrise-io/bitrise.yml
+
+workflows:
+  analyze-test:
+    steps:
+    - activate-ssh-key@4.1.0:
+        run_if: '{{getenv "SSH_AUTH_SOCK" | default "" | notEmpty}}'
+    - git-clone@8.0.0: {}
+    - install-flutter@0.2.5:
+        inputs:
+        - version: 3.50.1
+    - script@1.2.1:
+        title: Analyze and test
+        inputs:
+        - content: |
+            set -ex
+            flutter analyze
+            flutter test
+    - deploy-to-bitrise-io@2.0.8:
+        inputs:
+        - deploy_path: "$BITRISE_DEPLOY_DIR"
+
+  build-apk:
+    steps:
+    - activate-ssh-key@4.1.0:
+        run_if: '{{getenv "SSH_AUTH_SOCK" | default "" | notEmpty}}'
+    - git-clone@8.0.0: {}
+    - install-flutter@0.2.5:
+        inputs:
+        - version: 3.50.1
+    - script@1.2.1:
+        title: Build debug APK
+        inputs:
+        - content: |
+            set -ex
+            flutter pub get
+            flutter build apk --debug
+            mkdir -p $BITRISE_DEPLOY_DIR
+            cp -v build/app/outputs/flutter-apk/app-debug.apk $BITRISE_DEPLOY_DIR/
+    - deploy-to-bitrise-io@2.0.8:
+        inputs:
+        - deploy_path: "$BITRISE_DEPLOY_DIR"
