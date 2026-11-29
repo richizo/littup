@@ -1,10 +1,10 @@
 <!doctype html>
-<html lang="pt-BR">
+<html lang="en">
 <head>
 <meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1"/>
-<title>littup — SSH client para sessões Herdr</title>
-<meta name="description" content="App Android (Flutter) para conectar no Herdr TUI da sua máquina via SSH/Tailscale. Software livre, MIT."/>
+<title>littup — SSH client for Herdr sessions</title>
+<meta name="description" content="Android app (Flutter) to connect to your machine's Herdr TUI over SSH/Tailscale. Free software, MIT."/>
 <link rel="icon" type="image/png" href="logo.png"/>
 <style>
 :root {
@@ -41,7 +41,7 @@ a { color: var(--fg); }
 <body>
 <header>
   <img class="logo" src="logo.png" alt="LittUP logo"/>
-  <p class="tagline">App Android (Flutter) para conectar no Herdr TUI da sua máquina — SSH + Tailscale. MIT.</p>
+  <p class="tagline">Android app (Flutter) to connect to your machine's Herdr TUI — SSH + Tailscale. MIT.</p>
   <span class="badge">
     <a href="https://app.bitrise.io/app/60b30497-18a3-48a5-89c3-66475f5283ba">
       <img src="https://app.bitrise.io/app/60b30497-18a3-48a5-89c3-66475f5283ba/status.svg" alt="Bitrise status"/>
@@ -62,22 +62,22 @@ a { color: var(--fg); }
     </div>
   </section>
   <section>
-    <h2>Temas (12 do Moshi)</h2>
+    <h2>Themes (12 from Moshi)</h2>
     <span class="chip">Moshi Matrix</span><span class="chip">0x96f</span><span class="chip">Atom One Dark</span><span class="chip">Dracula</span><span class="chip">GitHub Dark</span><span class="chip">Cool Night</span><span class="chip">Ayu</span><span class="chip">Nord</span><span class="chip">3024 Night</span><span class="chip">Adwaita Dark</span><span class="chip">Molokai</span><span class="chip">Coffee</span>
   </section>
   <section>
-    <h2>O que faz</h2>
+    <h2>What it does</h2>
     <ul>
-      <li>Detecta o Herdr via SSH/Tailscale (<code>herdr session list --json</code>)</li>
-      <li>Session picker (default + nomeadas), terminal com workspaces, tabs e panes</li>
-      <li>Painel de atalhos do prefixo + abas 1–9; gestos swipe/pane/zoom</li>
-      <li>Hooks com polling + notificações; deep links <code>littup://herdr</code></li>
-      <li>Prefixo lido de <code>~/.config/herdr/config.toml</code>; reconnect com backoff</li>
-      <li>Pin de host key com re-TOFU seguro no Keystore</li>
+      <li>Detects Herdr over SSH/Tailscale (<code>herdr session list --json</code>)</li>
+      <li>Session picker (default + named), terminal with workspaces, tabs and panes</li>
+      <li>Prefix shortcut panel + tabs 1–9; swipe/pane/zoom gestures</li>
+      <li>Hooks with polling + notifications; deep links <code>littup://herdr</code></li>
+      <li>Prefix read from <code>~/.config/herdr/config.toml</code>; reconnect with backoff</li>
+      <li>Host-key pinning with secure re-TOFU in the Keystore</li>
     </ul>
   </section>
   <section>
-    <h2>Comece</h2>
+    <h2>Get started</h2>
     <pre>flutter pub get
 flutter run</pre>
   </section>
