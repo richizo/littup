@@ -4,15 +4,20 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 
 import 'package:littup/herdr/herdr_service.dart';
+import 'package:littup/hooks/deep_link.dart';
 import 'package:littup/ssh/ssh_connection.dart';
 import 'package:littup/ui/session_picker.dart';
 import 'package:littup/ui/terminal_screen.dart';
 import 'package:xterm/xterm.dart' show Terminal;
 
-void main() => runApp(const LittupApp());
+void main() async {
+  final notifications = await initNotifications();
+  runApp(LittupApp(notifications: notifications));
+}
 
 class LittupApp extends StatelessWidget {
-  const LittupApp({super.key});
+  final dynamic notifications;
+  const LittupApp({super.key, this.notifications});
 
   @override
   Widget build(BuildContext context) {
@@ -102,12 +107,21 @@ class _ConnectScreenState extends State<ConnectScreen> {
         // re-TOFU on every cold start and accept MITM (review #1).
         onHostKeyMismatch: (presented, pinned) async {
           if (mounted) {
+            final store = SecureHostKeyStore();
+            final key = '${_host.text.trim()}:${_port.text.trim()}';
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(
                 content: Text(
                   'Host key changed!\nPinned: $pinned\nPresented: $presented',
                 ),
-                duration: const Duration(seconds: 8),
+                duration: const Duration(seconds: 10),
+                action: SnackBarAction(
+                  label: 'Trust new key',
+                  onPressed: () {
+                    // Forget all pins for this host (match by suffix).
+                    store.remove(key);
+                  },
+                ),
               ),
             );
           }
@@ -116,6 +130,7 @@ class _ConnectScreenState extends State<ConnectScreen> {
       );
       final activeConn = conn;
       final herdr = HerdrClient(activeConn);
+      final prefix = await herdr.loadPrefix();
       final sessions = await herdr.listRunning();
       if (!mounted) {
         await conn.close();
@@ -131,6 +146,7 @@ class _ConnectScreenState extends State<ConnectScreen> {
                 MaterialPageRoute<void>(
                   builder: (_) => TerminalScreen(
                     title: name ?? 'herdr',
+                    prefix: prefix,
                     openSession: (terminal) => _openPty(activeConn, cmd, terminal),
                   ),
                 ),
@@ -141,6 +157,7 @@ class _ConnectScreenState extends State<ConnectScreen> {
                 MaterialPageRoute<void>(
                   builder: (_) => TerminalScreen(
                     title: 'shell',
+                    prefix: prefix,
                     openSession: (terminal) =>
                         _openPty(activeConn, 'sh -l', terminal),
                   ),

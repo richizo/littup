@@ -38,6 +38,7 @@ class SshHost {
 abstract class HostKeyStore {
   Future<String?> get(String hostKey);
   Future<void> put(String hostKey, String fingerprint);
+  Future<void> remove(String hostKey);
 }
 
 class SecureHostKeyStore implements HostKeyStore {
@@ -52,6 +53,10 @@ class SecureHostKeyStore implements HostKeyStore {
   @override
   Future<void> put(String hostKey, String fingerprint) =>
     _storage.write(key: 'known_host:$hostKey', value: fingerprint);
+
+  @override
+  Future<void> remove(String hostKey) =>
+    _storage.delete(key: 'known_host:$hostKey');
 }
 
 class InMemoryHostKeyStore implements HostKeyStore {
@@ -61,6 +66,11 @@ class InMemoryHostKeyStore implements HostKeyStore {
   @override
   Future<void> put(String hostKey, String fingerprint) async {
     _map[hostKey] = fingerprint;
+  }
+
+  @override
+  Future<void> remove(String hostKey) async {
+    _map.remove(hostKey);
   }
 }
 
@@ -195,5 +205,5 @@ class SshConnection {
 Duration reconnectDelay(int attempt) {
   final ms = (1 << attempt.clamp(0, 5)) * 1000;
   final capped = ms.clamp(1000, 30000);
-  return Duration(milliseconds: capped);
+  return Duration(milliseconds: capped + (attempt * 100 % 500));
 }
