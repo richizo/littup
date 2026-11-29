@@ -5,6 +5,7 @@ import 'package:xterm/xterm.dart';
 
 import 'package:littup/herdr/herdr_service.dart';
 import 'package:littup/terminal/terminal_config.dart';
+import 'package:littup/theme/littup_themes.dart';
 
 /// Terminal screen: xterm rendering + shortcut panel + PTY bridge.
 ///
@@ -20,6 +21,7 @@ import 'package:littup/terminal/terminal_config.dart';
 class TerminalScreen extends StatefulWidget {
   final String title;
   final HerdrPrefix prefix;
+  final LittupTheme theme;
 
   /// Runs the PTY command and returns a session-like bridge.
   /// Extracted as a callback so widget tests can fake it without SSH.
@@ -30,6 +32,19 @@ class TerminalScreen extends StatefulWidget {
     required this.title,
     required this.openSession,
     this.prefix = const HerdrPrefix(),
+    this.theme = const LittupTheme(
+      slug: 'matrix',
+      name: 'Moshi Matrix',
+      brightness: Brightness.dark,
+      background: Color(0xFF0A0A0A),
+      foreground: Color(0xFF00FF41),
+      red: Color(0xFFFF4444),
+      green: Color(0xFF00FF41),
+      yellow: Color(0xFFFFD600),
+      blue: Color(0xFF00B0FF),
+      magenta: Color(0xFFFF00FF),
+      cyan: Color(0xFF00E5FF),
+    ),
   });
 
   @override
@@ -179,6 +194,7 @@ class _TerminalScreenState extends State<TerminalScreen> {
               },
               child: TerminalView(
                 _terminal,
+                theme: widget.theme.toTerminal(),
                 textScaler: TextScaler.linear(_scale),
               ),
             ),

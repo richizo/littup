@@ -1,8 +1,32 @@
 # littup
 
+<div align="center">
+
+<img src="assets/logo.png" alt="LittUP logo" width="360"/>
+
+</div>
+
 Android-only (Flutter) client to connect to a [Herdr](https://herdr.dev)
 agent multiplexer running on your own machine. Inspired by the
 Moshi + Herdr workflow, released as free software (MIT).
+
+## Screenshots
+
+<div align="center">
+
+<img src="screenshots/connect-matrix.png" alt="Connect (Matrix theme)" width="260"/>
+<img src="screenshots/themes-picker.png" alt="Theme picker" width="260"/>
+<img src="screenshots/theme-dracula.png" alt="Dracula theme" width="260"/>
+<img src="screenshots/theme-coffee.png" alt="Coffee theme" width="260"/>
+
+</div>
+
+## Themes
+
+12 Moshi themes (exact colors from [getmoshi.app/themes](https://getmoshi.app/themes)):
+Moshi Matrix, 0x96f, Atom One Dark, Dracula, GitHub Dark, Cool Night,
+Ayu, Nord, 3024 Night, Adwaita Dark, Molokai, Coffee. Selected via
+the palette icon; persisted in the Android Keystore.
 
 ## What it does
 
