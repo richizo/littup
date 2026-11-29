@@ -6,13 +6,39 @@ import 'package:flutter/material.dart';
 import 'package:littup/herdr/herdr_service.dart';
 import 'package:littup/hooks/deep_link.dart';
 import 'package:littup/ssh/ssh_connection.dart';
+import 'package:littup/theme/littup_themes.dart';
 import 'package:littup/ui/session_picker.dart';
 import 'package:littup/ui/terminal_screen.dart';
 import 'package:xterm/xterm.dart' show Terminal;
 
-void main() async {
-  final notifications = await initNotifications();
-  runApp(LittupApp(notifications: notifications));
+final themeNotifier = ValueNotifier<LittupTheme>(littupThemes.first);
+
+Future<void> loadPersistedTheme() async {
+  try {
+    final store = SecureHostKeyStore();
+    final slug = await store.get('theme');
+    if (slug != null) themeNotifier.value = themeBySlug(slug);
+  } catch (_) {}
+}
+
+Future<void> persistTheme(String slug) async {
+  try {
+    await SecureHostKeyStore().put('theme', slug);
+  } catch (_) {}
+}
+
+void main() {
+  WidgetsFlutterBinding.ensureInitialized();
+  runApp(const LittupApp());
+  // Background init; failures must never block the first frame.
+  Future.microtask(() async {
+    try {
+      await initNotifications();
+    } catch (_) {}
+    try {
+      await loadPersistedTheme();
+    } catch (_) {}
+  });
 }
 
 class LittupApp extends StatelessWidget {
@@ -21,10 +47,13 @@ class LittupApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'littup',
-      theme: ThemeData.dark(),
-      home: const ConnectScreen(),
+    return ValueListenableBuilder<LittupTheme>(
+      valueListenable: themeNotifier,
+      builder: (context, theme, _) => MaterialApp(
+        title: 'littup',
+        theme: theme.toThemeData(),
+        home: const ConnectScreen(),
+      ),
     );
   }
 }
@@ -108,7 +137,7 @@ class _ConnectScreenState extends State<ConnectScreen> {
         onHostKeyMismatch: (presented, pinned) async {
           if (mounted) {
             final store = SecureHostKeyStore();
-            final key = '${_host.text.trim()}:${_port.text.trim()}';
+            final base = '${_host.text.trim()}:${_port.text.trim()}';
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(
                 content: Text(
@@ -118,8 +147,16 @@ class _ConnectScreenState extends State<ConnectScreen> {
                 action: SnackBarAction(
                   label: 'Trust new key',
                   onPressed: () {
-                    // Forget all pins for this host (match by suffix).
-                    store.remove(key);
+                    // Pin keys are stored as "host:port (type)".
+                    for (final t in [
+                      'ssh-rsa',
+                      'ssh-ed25519',
+                      'ecdsa-sha2-nistp256',
+                      'ecdsa-sha2-nistp384',
+                      'ecdsa-sha2-nistp521',
+                    ]) {
+                      store.remove('$base ($t)');
+                    }
                   },
                 ),
               ),
@@ -147,6 +184,7 @@ class _ConnectScreenState extends State<ConnectScreen> {
                   builder: (_) => TerminalScreen(
                     title: name ?? 'herdr',
                     prefix: prefix,
+                    theme: themeNotifier.value,
                     openSession: (terminal) => _openPty(activeConn, cmd, terminal),
                   ),
                 ),
@@ -158,6 +196,7 @@ class _ConnectScreenState extends State<ConnectScreen> {
                   builder: (_) => TerminalScreen(
                     title: 'shell',
                     prefix: prefix,
+                    theme: themeNotifier.value,
                     openSession: (terminal) =>
                         _openPty(activeConn, 'sh -l', terminal),
                   ),
@@ -174,10 +213,57 @@ class _ConnectScreenState extends State<ConnectScreen> {
     }
   }
 
+  Future<void> _pickTheme() async {
+    final picked = await showDialog<LittupTheme>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        title: const Text('Theme'),
+        children: [
+          for (final t in littupThemes)
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(context, t),
+              child: Row(
+                children: [
+                  Container(
+                    width: 16,
+                    height: 16,
+                    decoration: BoxDecoration(
+                      color: t.background,
+                      border: Border.all(color: t.foreground),
+                      borderRadius: BorderRadius.circular(4),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Text(t.name),
+                  if (t.slug == themeNotifier.value.slug) ...[
+                    const SizedBox(width: 12),
+                    const Icon(Icons.check, size: 18),
+                  ],
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+    if (picked != null) {
+      themeNotifier.value = picked;
+      await persistTheme(picked.slug);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('littup')),
+      appBar: AppBar(
+        title: const Text('littup'),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.palette),
+            tooltip: 'Theme',
+            onPressed: _pickTheme,
+          ),
+        ],
+      ),
       body: Form(
         key: _form,
         child: ListView(
