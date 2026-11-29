@@ -18,7 +18,7 @@ dependencies:
   # Deep links (littup://herdr?workspace=&session=).
   app_links: ^6.0.0
   # Local notifications for foreground hook events.
-  flutter_local_notifications: ^17.0.0
+  flutter_local_notifications: ^23.0.4
 
 dev_dependencies:
   flutter_test:
