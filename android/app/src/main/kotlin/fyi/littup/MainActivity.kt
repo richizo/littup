@@ -1,4 +1,4 @@
-package com.example.littup
+package fyi.littup
 
 import io.flutter.embedding.android.FlutterActivity
 
