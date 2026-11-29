@@ -1,4 +1,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Required for SSH sockets in release builds (debug/profile
+         manifests already declare it; main was missing). -->
+    <uses-permission android:name="android.permission.INTERNET"/>
     <application
         android:label="littup"
         android:name="${applicationName}"

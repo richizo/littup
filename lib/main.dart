@@ -7,6 +7,7 @@ import 'package:littup/herdr/herdr_service.dart';
 import 'package:littup/ssh/ssh_connection.dart';
 import 'package:littup/ui/session_picker.dart';
 import 'package:littup/ui/terminal_screen.dart';
+import 'package:xterm/xterm.dart' show Terminal;
 
 void main() => runApp(const LittupApp());
 
@@ -28,6 +29,36 @@ class ConnectScreen extends StatefulWidget {
 
   @override
   State<ConnectScreen> createState() => _ConnectScreenState();
+}
+
+Future<TerminalBridge> _openPty(
+  SshConnection conn,
+  String command,
+  Terminal terminal,
+) async {
+  final session = await conn.openPty(
+    command: command,
+    width: terminal.viewWidth,
+    height: terminal.viewHeight,
+  );
+  final outSub = utf8.decoder.bind(session.stdout).listen(
+    (String s) => terminal.write(s),
+  );
+  final errSub = utf8.decoder.bind(session.stderr).listen(
+    (String s) => terminal.write(s),
+  );
+  session.done.whenComplete(() {
+    terminal.write('\r\n[session closed]\r\n');
+  });
+  return TerminalBridge(
+    write: (bytes) => session.write(Uint8List.fromList(bytes)),
+    resize: (w, h) => session.resizeTerminal(w, h),
+    close: () async {
+      await outSub.cancel();
+      await errSub.cancel();
+      session.close();
+    },
+  );
 }
 
 class _ConnectScreenState extends State<ConnectScreen> {
@@ -56,17 +87,19 @@ class _ConnectScreenState extends State<ConnectScreen> {
       _busy = true;
       _error = null;
     });
+    SshConnection? conn;
     try {
       final host = SshHost(
         hostname: _host.text.trim(),
         port: int.parse(_port.text.trim()),
         username: _user.text.trim(),
       );
-      final conn = await SshConnection.connect(
+      conn = await SshConnection.connect(
         host: host,
         password: _password.text.isEmpty ? null : _password.text,
         privateKeyPem: _keyPem.text.isEmpty ? null : _keyPem.text,
-        hostKeyStore: InMemoryHostKeyStore(),
+        // Uses SecureHostKeyStore (Keystore) by default; in-memory would
+        // re-TOFU on every cold start and accept MITM (review #1).
         onHostKeyMismatch: (presented, pinned) async {
           if (mounted) {
             ScaffoldMessenger.of(context).showSnackBar(
@@ -81,9 +114,13 @@ class _ConnectScreenState extends State<ConnectScreen> {
           return false;
         },
       );
-      final herdr = HerdrClient(conn);
+      final activeConn = conn;
+      final herdr = HerdrClient(activeConn);
       final sessions = await herdr.listRunning();
-      if (!mounted) return;
+      if (!mounted) {
+        await conn.close();
+        return;
+      }
       Navigator.of(context).push(
         MaterialPageRoute<void>(
           builder: (_) => SessionPicker(
@@ -93,31 +130,19 @@ class _ConnectScreenState extends State<ConnectScreen> {
               await Navigator.of(context).push(
                 MaterialPageRoute<void>(
                   builder: (_) => TerminalScreen(
-                    title: name ?? 'shell',
-                    openSession: (terminal) async {
-                      final session = await conn.openPty(
-                        command: cmd,
-                        width: terminal.viewWidth,
-                        height: terminal.viewHeight,
-                      );
-                      session.stdout.listen(
-                        (bytes) => terminal.write(
-                          utf8.decode(bytes, allowMalformed: true),
-                        ),
-                      );
-                      terminal.onOutput = (data) {
-                        session.write(Uint8List.fromList(utf8.encode(data)));
-                      };
-                      terminal.onResize = (w, h, pw, ph) {
-                        session.resizeTerminal(w, h, pw, ph);
-                      };
-                      return TerminalBridge(
-                        write: (bytes) =>
-                            session.write(Uint8List.fromList(bytes)),
-                        resize: (w, h) => session.resizeTerminal(w, h),
-                        close: () async => session.close(),
-                      );
-                    },
+                    title: name ?? 'herdr',
+                    openSession: (terminal) => _openPty(activeConn, cmd, terminal),
+                  ),
+                ),
+              );
+            },
+            onShell: () async {
+              await Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => TerminalScreen(
+                    title: 'shell',
+                    openSession: (terminal) =>
+                        _openPty(activeConn, 'sh -l', terminal),
                   ),
                 ),
               );

@@ -7,11 +7,13 @@ import 'package:littup/herdr/herdr_service.dart';
 class SessionPicker extends StatelessWidget {
   final List<HerdrSessionInfo> sessions;
   final Future<void> Function(String? sessionName) onAttach;
+  final Future<void> Function()? onShell;
 
   const SessionPicker({
     super.key,
     required this.sessions,
     required this.onAttach,
+    this.onShell,
   });
 
   @override
@@ -28,7 +30,7 @@ class SessionPicker extends StatelessWidget {
         body: TabBarView(
           children: [
             _HerdrTab(sessions: sessions, onAttach: onAttach),
-            _ShellTab(onAttach: onAttach),
+            _ShellTab(onShell: onShell ?? () => onAttach(null)),
           ],
         ),
       ),
@@ -62,7 +64,7 @@ class _HerdrTab extends StatelessWidget {
           subtitle: Text(s.isDefault ? 'default' : 'named'),
           leading: const Icon(Icons.terminal),
           trailing: const Icon(Icons.chevron_right),
-          onTap: () => onAttach(s.name),
+          onTap: () => onAttach(s.isDefault ? null : s.name),
         );
       },
     );
@@ -70,8 +72,8 @@ class _HerdrTab extends StatelessWidget {
 }
 
 class _ShellTab extends StatelessWidget {
-  final Future<void> Function(String? sessionName) onAttach;
-  const _ShellTab({required this.onAttach});
+  final Future<void> Function() onShell;
+  const _ShellTab({required this.onShell});
 
   @override
   Widget build(BuildContext context) {
@@ -82,7 +84,7 @@ class _ShellTab extends StatelessWidget {
           const Text('Plain login shell (no Herdr).'),
           const SizedBox(height: 12),
           ElevatedButton(
-            onPressed: () => onAttach(null),
+            onPressed: onShell,
             child: const Text('Open shell'),
           ),
         ],

@@ -90,8 +90,8 @@ class SshConnection {
   /// Connects with TOFU host-key pinning: first connect stores the
   /// fingerprint; changes abort before authentication succeeds.
   /// [onHostKeyMismatch] is called before aborting so the UI can show
-  /// pinned-vs-presented fingerprints. Return false to abort anyway,
-  /// true to abort (default). It never auto-accepts a mismatch.
+  /// pinned-vs-presented fingerprints; its return is ignored and the
+  /// connection always aborts on mismatch (never auto-accepts).
   static Future<SshConnection> connect({
     required SshHost host,
     String? password,
@@ -106,45 +106,66 @@ class SshConnection {
       host.port,
       timeout: const Duration(seconds: 15),
     );
-    final identities = <SSHIdentity>[];
-    if (privateKeyPem != null && privateKeyPem.isNotEmpty) {
-      for (final pair in SSHKeyPair.fromPem(privateKeyPem, passphrase)) {
-        identities.add(pair);
+    SSHClient? client;
+    try {
+      final identities = <SSHIdentity>[];
+      if (privateKeyPem != null && privateKeyPem.isNotEmpty) {
+        for (final pair in SSHKeyPair.fromPem(privateKeyPem, passphrase)) {
+          identities.add(pair);
+        }
       }
+      client = SSHClient(
+        socket,
+        username: host.username,
+        identities: identities.isNotEmpty ? identities : null,
+        onPasswordRequest: password == null ? null : () async => password,
+        onVerifyHostKey: (String type, Uint8List fingerprint) async {
+          final presented = fingerprintOf(type, fingerprint);
+          final hostKey = '${host.hostname}:${host.port} ($type)';
+          final pinned = await store.get(hostKey);
+          if (pinned == null) {
+            await store.put(hostKey, presented);
+            return true;
+          }
+          if (pinned == presented) return true;
+          if (onHostKeyMismatch != null) {
+            await onHostKeyMismatch(presented, pinned);
+          }
+          return false;
+        },
+        handshakeTimeout: const Duration(seconds: 15),
+        authTimeout: const Duration(seconds: 30),
+        keepAliveInterval: const Duration(seconds: 15),
+      );
+      await client.authenticated;
+      return SshConnection._(host, client);
+    } catch (_) {
+      try {
+        await client?.close();
+      } catch (_) {}
+      try {
+        socket.destroy();
+      } catch (_) {}
+      rethrow;
     }
-    final client = SSHClient(
-      socket,
-      username: host.username,
-      identities: identities.isNotEmpty ? identities : null,
-      onPasswordRequest: password == null ? null : () async => password,
-      onVerifyHostKey: (String type, Uint8List fingerprint) async {
-        final presented = fingerprintOf(type, fingerprint);
-        final hostKey = '${host.hostname}:${host.port} ($type)';
-        final pinned = await store.get(hostKey);
-        if (pinned == null) {
-          await store.put(hostKey, presented);
-          return true;
-        }
-        if (pinned == presented) return true;
-        if (onHostKeyMismatch != null) {
-          await onHostKeyMismatch(presented, pinned);
-        }
-        return false;
-      },
-      handshakeTimeout: const Duration(seconds: 15),
-      authTimeout: const Duration(seconds: 30),
-      keepAliveInterval: const Duration(seconds: 15),
-    );
-    await client.authenticated;
-    return SshConnection._(host, client);
   }
 
-  /// Non-interactive exec (no PTY), 10s timeout. Returns combined stdout.
+  /// Non-interactive exec (no PTY), 10s timeout. Returns stdout only
+  /// (stderr is discarded) so JSON parsing is not polluted.
   Future<String> execute(String command) async {
-    final output = await _client
-        .run(command, environment: {'TERM': 'xterm-256color'})
+    final result = await _client
+        .runWithResult(
+          command,
+          stdout: true,
+          stderr: false,
+          environment: {'TERM': 'xterm-256color'},
+        )
         .timeout(const Duration(seconds: 10));
-    return utf8.decode(output, allowMalformed: true);
+    final code = result.exitCode;
+    if (code != null && code != 0) {
+      throw StateError('Command exited with code $code: $command');
+    }
+    return utf8.decode(result.stdout, allowMalformed: true);
   }
 
   Future<SSHSession> openPty({

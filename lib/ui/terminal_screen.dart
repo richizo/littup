@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:xterm/xterm.dart';
 
@@ -44,7 +46,7 @@ class _TerminalScreenState extends State<TerminalScreen> {
   void initState() {
     super.initState();
     _terminal.onOutput = (String data) {
-      _bridge?.write(data.codeUnits);
+      _bridge?.write(utf8.encode(data));
     };
     _terminal.onResize = (int w, int h, int pw, int ph) {
       _bridge?.resize?.call(w, h);
@@ -55,7 +57,10 @@ class _TerminalScreenState extends State<TerminalScreen> {
   Future<void> _open() async {
     try {
       final bridge = await widget.openSession(_terminal);
-      if (!mounted) return;
+      if (!mounted) {
+        await bridge.close?.call();
+        return;
+      }
       setState(() {
         _bridge = bridge;
         _ready = true;
@@ -67,8 +72,9 @@ class _TerminalScreenState extends State<TerminalScreen> {
   }
 
   void _sendChord(List<int> bytes, String label) {
+    // A chord is exactly prefix+key bytes; writing CR into the local
+    // emulator would corrupt the TUI and send nothing to the host.
     _bridge?.write(bytes);
-    _terminal.write('\r');
   }
 
   @override

@@ -20,12 +20,18 @@ class HerdrSessionInfo {
   });
 
   factory HerdrSessionInfo.fromJson(Map<String, dynamic> json) {
+    final name = json['name'];
+    if (name is! String || name.isEmpty) {
+      throw FormatException('Session missing name: $json');
+    }
+    final sessionDir = json['session_dir'];
+    final socketPath = json['socket_path'];
     return HerdrSessionInfo(
-      name: json['name'] as String,
+      name: name,
       isDefault: (json['default'] as bool?) ?? false,
       running: (json['running'] as bool?) ?? false,
-      sessionDir: json['session_dir'] as String?,
-      socketPath: json['socket_path'] as String?,
+      sessionDir: sessionDir is String ? sessionDir : null,
+      socketPath: socketPath is String ? socketPath : null,
     );
   }
 }
@@ -35,11 +41,21 @@ class HerdrSessionInfo {
 List<HerdrSessionInfo> parseSessionsJson(String raw) {
   final trimmed = raw.trim();
   if (trimmed.isEmpty) return const [];
-  final decoded = jsonDecode(trimmed) as Map<String, dynamic>;
-  final sessions = decoded['sessions'] as List<dynamic>? ?? const [];
-  return sessions
-      .map((e) => HerdrSessionInfo.fromJson(Map<String, dynamic>.from(e as Map)))
-      .toList();
+  final decoded = jsonDecode(trimmed);
+  if (decoded is! Map) {
+    throw FormatException('Expected JSON object, got ${decoded.runtimeType}');
+  }
+  final sessions = decoded['sessions'];
+  if (sessions == null) return const [];
+  if (sessions is! List) {
+    throw FormatException('Expected "sessions" array');
+  }
+  final result = <HerdrSessionInfo>[];
+  for (final e in sessions) {
+    if (e is! Map) throw FormatException('Session entry is not an object: $e');
+    result.add(HerdrSessionInfo.fromJson(Map<String, dynamic>.from(e)));
+  }
+  return result;
 }
 
 /// Only running servers are shown; the always-emitted stopped "default"
@@ -103,12 +119,22 @@ class HerdrClient {
   static const fallbackPaths = ['herdr', '~/.local/bin/herdr', '/usr/local/bin/herdr'];
 
   Future<List<HerdrSessionInfo>> listRunning() async {
-    String out;
-    try {
-      out = await connection.execute(detectionCommand);
-    } catch (e) {
+    String? out;
+    Object? lastError;
+    for (final path in fallbackPaths) {
+      try {
+        final cmd = path == 'herdr'
+            ? detectionCommand
+            : '$path session list --json';
+        out = await connection.execute(cmd);
+        break;
+      } catch (e) {
+        lastError = e;
+      }
+    }
+    if (out == null) {
       throw HerdrException(
-        'Herdr detection failed ($e). Check that herdr is on the '
+        'Herdr detection failed ($lastError). Check that herdr is on the '
         'non-interactive SSH PATH (~/.local/bin is common).',
       );
     }
@@ -119,12 +145,15 @@ class HerdrClient {
     }
   }
 
+  static final _namePattern = RegExp(r'^[A-Za-z0-9._-]+$');
+
   /// Builds the PTY attach command. [name] must have come from
-  /// [listRunning] (allowlist check; case-sensitive). Never interpolate
-  /// raw user input into a shell.
+  /// [listRunning] (allowlist check; case-sensitive) AND match a strict
+  /// charset, because the list itself is untrusted server JSON.
+  /// Never interpolate raw user input into a shell.
   static String buildAttachCommand(String? name, List<HerdrSessionInfo> allowed) {
     if (name == null || name.isEmpty) return 'herdr';
-    final ok = allowed.any((s) => s.name == name);
+    final ok = allowed.any((s) => s.name == name) && _namePattern.hasMatch(name);
     if (!ok) {
       throw ArgumentError('Unknown or disallowed session: $name');
     }
