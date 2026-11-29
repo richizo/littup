@@ -56,7 +56,7 @@ class HookPoll {
 Future<FlutterLocalNotificationsPlugin> initNotifications() async {
   final plugin = FlutterLocalNotificationsPlugin();
   const settings = AndroidInitializationSettings('@mipmap/ic_launcher');
-  await plugin.initialize(const InitializationSettings(android: settings));
+  await plugin.initialize(settings: const InitializationSettings(android: settings));
   return plugin;
 }
 
@@ -67,7 +67,7 @@ Future<void> showLocal(FlutterLocalNotificationsPlugin plugin, String title, Str
     importance: Importance.defaultImportance,
     priority: Priority.defaultPriority,
   );
-  await plugin.show(0, title, body, const NotificationDetails(android: android));
+  await plugin.show(id: 0, title: title, body: body, notificationDetails: const NotificationDetails(android: android));
 }
 
 class LittupLinks {

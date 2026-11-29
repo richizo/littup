@@ -16,9 +16,9 @@ dependencies:
   # Secure storage for SSH identity + known_hosts fingerprints (Android Keystore).
   flutter_secure_storage: ^11.2.0
   # Deep links (littup://herdr?workspace=&session=).
-  app_links: ^6.0.0
+  app_links: ^7.2.2
   # Local notifications for foreground hook events.
-  flutter_local_notifications: ^17.0.0
+  flutter_local_notifications: ^23.0.4
 
 dev_dependencies:
   flutter_test:
