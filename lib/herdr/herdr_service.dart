@@ -70,8 +70,6 @@ class HerdrPrefix {
   const HerdrPrefix({this.prefixes = const ['ctrl+b']});
 
   /// First prefix as raw bytes for a chord: 'ctrl+b' -> [0x02].
-  /// Supports 'ctrl+<letter>' and 'ctrl+space' (0x00 with ctrl semantics
-  /// as 0x20 per terminal convention; kept simple until full parser).
   List<int> get firstPrefixBytes => _prefixToBytes(prefixes.first);
 
   static List<int> _prefixToBytes(String prefix) {
@@ -80,12 +78,37 @@ class HerdrPrefix {
       final key = p.substring(5);
       if (key.length == 1) {
         // Ctrl-A..Ctrl-Z = 0x01..0x1A
-        return [key.codeUnitAt(0) - 0x60];
+        final code = key.codeUnitAt(0) - 0x60;
+        if (code < 0 || code > 0x1A) {
+          throw FormatException('Unsupported prefix: $prefix');
+        }
+        return [code];
       }
       if (key == 'space') return [0x00];
     }
     throw FormatException('Unsupported prefix: $prefix');
   }
+}
+
+/// Parses prefix from `~/.config/herdr/config.toml` content.
+/// Supports `prefix = "ctrl+b"` and `prefix = ["ctrl+space","ctrl+s"]`.
+/// Returns default `["ctrl+b"]` when absent/unparseable.
+List<String> parsePrefixFromConfig(String toml) {
+  final match = RegExp(
+    r'prefix\s*=\s*(\[[^\]]*\]|"[^"]*")',
+  ).firstMatch(toml);
+  if (match == null) return const ['ctrl+b'];
+  final value = match.group(1)!.trim();
+  if (value.startsWith('[')) {
+    final items = RegExp(r'"([^"]+)"').allMatches(value).map((m) => m.group(1)!);
+    if (items.isEmpty) return const ['ctrl+b'];
+    return items.toList();
+  }
+  if (value.startsWith('"')) {
+    final single = RegExp(r'"([^"]+)"').firstMatch(value)?.group(1);
+    if (single != null) return [single];
+  }
+  return const ['ctrl+b'];
 }
 
 class HerdrShortcuts {
@@ -117,6 +140,17 @@ class HerdrClient {
 
   static const detectionCommand = 'herdr session list --json';
   static const fallbackPaths = ['herdr', '~/.local/bin/herdr', '/usr/local/bin/herdr'];
+
+  /// Loads the host's Herdr prefix from `~/.config/herdr/config.toml`
+  /// over SSH. Falls back to `ctrl+b` on any error.
+  Future<HerdrPrefix> loadPrefix() async {
+    try {
+      final toml = await connection.execute('cat ~/.config/herdr/config.toml');
+      return HerdrPrefix(prefixes: parsePrefixFromConfig(toml));
+    } catch (_) {
+      return const HerdrPrefix();
+    }
+  }
 
   Future<List<HerdrSessionInfo>> listRunning() async {
     String? out;

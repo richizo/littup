@@ -9,18 +9,20 @@ Moshi + Herdr workflow, released as free software (MIT).
 - Detects Herdr over SSH/Tailscale (`herdr session list --json`).
 - Session picker for running Herdr servers (default + named sessions).
 - Interactive terminal with workspaces, tabs and panes.
-- Shortcut panel for the `Ctrl-B` prefix chords (new/next/prev tab,
-  workspace nav, goto, zoom, kill, detach).
-- Gestures: swipe = tab, two-finger swipe = pane, vertical two-finger
-  swipe = workspace, pinch = zoom pane.
-- Hooks & notifications: agent state (blocked / working / done) with
-  deep links to reopen the right session/workspace.
+- Shortcut panel for the prefix chords (new/next/prev tab,
+  workspace nav, goto, zoom, kill, detach) with tab quick-access 1–9.
+- Gestures: swipe = tab, swipe up/down = pane, zoom buttons + pinch
+  (local font scale; pane zoom stays `C-b z`), `C-b w` for workspaces.
+- Hooks: foreground polling (15s) with local notifications on change.
+- Deep links: `littup://herdr?workspace=<id>[&session=<name>]`.
+- Prefix loaded from host `~/.config/herdr/config.toml`.
+- Reconnect with backoff (max 3 tries), host-key pinning with
+  "forget pin" on mismatch.
 
 ## Quick start (needs Flutter SDK)
 
 ```sh
-# 1. Initialize Android platform (requires flutter SDK installed)
-flutter create . --platforms=android --project-name littup
+# 1. SDK prerequisites (see ARCHITECTURE.md disk notes)
 # 2. Configure SSH host
 flutter run
 ```
