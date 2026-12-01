@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -44,6 +45,13 @@ class TerminalScreen extends StatefulWidget {
   State<TerminalScreen> createState() => _TerminalScreenState();
 }
 
+int? ctrlByteFor(String data) {
+  if (data.length != 1) return null;
+  final code = data.toLowerCase().codeUnits.first;
+  if (code < 97 || code > 122) return null;
+  return code & 0x1F;
+}
+
 class TerminalBridge {
   final void Function(List<int> bytes) write;
   final void Function(int width, int height)? resize;
@@ -53,6 +61,9 @@ class TerminalBridge {
 }
 
 class _TerminalScreenState extends State<TerminalScreen> {
+  static bool ctrlTransform(String data, bool armed) => armed && ctrlByteFor(data) != null;
+
+  int ctrlByte(String data) => ctrlByteFor(data)!;
   late final Terminal _terminal =
       Terminal(maxLines: TerminalConfig().scrollback);
   TerminalBridge? _bridge;
@@ -62,12 +73,23 @@ class _TerminalScreenState extends State<TerminalScreen> {
   double _baseScale = 1.0;
   int _retry = 0;
   bool _showChords = false;
+  bool _ctrlArmed = false;
+  bool _ctrlLocked = false;
+  Timer? _repeatTimer;
 
   @override
   void initState() {
     super.initState();
     _terminal.onOutput = (String data) {
-      _bridge?.write(utf8.encode(data));
+      if (ctrlTransform(data, _ctrlArmed && !_ctrlLocked)) {
+        _bridge?.write([ctrlByte(data)]);
+        setState(() => _ctrlArmed = false);
+      } else {
+        _bridge?.write(utf8.encode(data));
+        if (_ctrlArmed && !_ctrlLocked) {
+          setState(() => _ctrlArmed = false);
+        }
+      }
     };
     _terminal.onResize = (int w, int h, int pw, int ph) {
       _bridge?.resize?.call(w, h);
@@ -117,8 +139,30 @@ class _TerminalScreenState extends State<TerminalScreen> {
     _bridge?.write(bytes);
   }
 
+  void _key(TerminalKey k) {
+    HapticFeedback.selectionClick();
+    _terminal.keyInput(k);
+  }
+
+  void _char(String ch) {
+    HapticFeedback.selectionClick();
+    _terminal.textInput(ch);
+  }
+
+  void _repeatStart(TerminalKey k) {
+    _repeatTimer?.cancel();
+    _repeatTimer = Timer(const Duration(milliseconds: 350), () {
+      _repeatTimer = Timer.periodic(const Duration(milliseconds: 60), (_) => _key(k));
+    });
+  }
+
+  void _repeatStop() {
+    _repeatTimer?.cancel();
+  }
+
   @override
   void dispose() {
+    _repeatTimer?.cancel();
     _bridge?.close?.call();
     super.dispose();
   }
@@ -306,6 +350,26 @@ class _TerminalScreenState extends State<TerminalScreen> {
                   ),
                 ),
               ),
+            ),
+            KeyRow(
+              ctrlArmed: _ctrlArmed,
+              ctrlLocked: _ctrlLocked,
+              onKey: _key,
+              onChar: _char,
+              onCtrlTap: () {
+                HapticFeedback.selectionClick();
+                setState(() {
+                  if (_ctrlLocked) {
+                    _ctrlLocked = false;
+                    _ctrlArmed = false;
+                  } else {
+                    _ctrlArmed = !_ctrlArmed;
+                  }
+                });
+              },
+              onCtrlDoubleTap: () => setState(() => _ctrlLocked = !_ctrlLocked),
+              onRepeatStart: _repeatStart,
+              onRepeatStop: _repeatStop,
             ),
             SizedBox(
               height: 48,

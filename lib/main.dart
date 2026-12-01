@@ -581,6 +581,9 @@ class _HostMenu extends StatelessWidget {
                   : state == ProbeStatus.checking
                       ? '…'
                       : 'sem resposta';
+              final hint = state == ProbeStatus.offline && looksLikeMagicDns(host.hostname)
+                  ? ' · Tailscale está ligado?'
+                  : '';
               return HostCard(
                 name: host.name,
                 state: state == ProbeStatus.online
@@ -589,7 +592,7 @@ class _HostMenu extends StatelessWidget {
                         ? AgentState.working
                         : AgentState.offline,
                 latency: latency,
-                address: '${host.username}@${host.hostname}:${host.port}',
+                address: '${host.username}@${host.hostname}:${host.port}$hint',
                 tags: const ['Herdr'],
               );
             },
