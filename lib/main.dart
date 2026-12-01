@@ -342,8 +342,6 @@ class _ConnectScreenState extends State<ConnectScreen> with WidgetsBindingObserv
             workspaces: workspaces,
             liveWorkspaces: workspacesNotifier,
             hostLabel: _host.text.trim().isEmpty ? hostname : _host.text.trim(),
-            latency: null,
-            probeState: AgentState.online,
             onAttach: (name) async {
               final cmd = HerdrClient.buildAttachCommand(name, sessions);
               await Navigator.of(context).push(
