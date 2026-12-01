@@ -44,6 +44,7 @@ class TerminalScreen extends StatefulWidget {
       blue: Color(0xFF00B0FF),
       magenta: Color(0xFFFF00FF),
       cyan: Color(0xFF00E5FF),
+      accent: Color(0xFF00FF41),
     ),
   });
 
