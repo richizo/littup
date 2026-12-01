@@ -19,6 +19,8 @@ class LittupTheme {
   final Color blue;
   final Color magenta;
   final Color cyan;
+  final Color accent;
+  final Color onAccent;
 
   const LittupTheme({
     required this.slug,
@@ -32,7 +34,24 @@ class LittupTheme {
     required this.blue,
     required this.magenta,
     required this.cyan,
+    required this.accent,
+    this.onAccent = const Color(0xFF000000),
   });
+
+  LittupColors get colors => LittupColors(
+        bg: background,
+        surface: Color.lerp(background, foreground, 0.06)!,
+        surfaceHigh: Color.lerp(background, foreground, 0.11)!,
+        border: Color.lerp(background, foreground, 0.15)!,
+        text: foreground,
+        textDim: Color.lerp(background, foreground, 0.58)!,
+        accent: accent,
+        onAccent: onAccent,
+        ok: green,
+        warn: yellow,
+        info: cyan,
+        danger: red,
+      );
 
   TerminalTheme toTerminal() => TerminalTheme(
         cursor: foreground,
@@ -61,17 +80,120 @@ class LittupTheme {
       );
 
   ThemeData toThemeData() {
-    final isDark = brightness == Brightness.dark;
+    final c = colors;
+    final inputBorder = OutlineInputBorder(
+      borderRadius: BorderRadius.circular(12),
+      borderSide: BorderSide(color: c.border, width: 1),
+    );
     return ThemeData(
       useMaterial3: true,
       brightness: brightness,
-      scaffoldBackgroundColor: background,
-      colorScheme: isDark ? const ColorScheme.dark() : const ColorScheme.light(),
-      appBarTheme: AppBarTheme(backgroundColor: background, foregroundColor: foreground),
-      cardColor: isDark ? background.withValues(alpha: 0.9) : Colors.white,
-      textTheme: isDark ? const TextTheme() : const TextTheme(),
+      extensions: [c],
+      fontFamily: 'Instrument Sans',
+      scaffoldBackgroundColor: c.bg,
+      colorScheme: ColorScheme(
+        brightness: brightness,
+        primary: accent,
+        onPrimary: onAccent,
+        secondary: accent,
+        onSecondary: onAccent,
+        error: red,
+        onError: onAccent,
+        surface: c.bg,
+        onSurface: c.text,
+        surfaceContainerHighest: c.surfaceHigh,
+      ),
+      textTheme: const TextTheme(
+        headlineMedium: TextStyle(fontSize: 22, fontWeight: FontWeight.w700, letterSpacing: -0.66),
+        titleLarge: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, letterSpacing: -0.02),
+        titleMedium: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, letterSpacing: -0.02),
+        bodyMedium: TextStyle(fontSize: 12, fontWeight: FontWeight.w500),
+        labelSmall: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w500),
+      ).apply(
+        bodyColor: c.text,
+        displayColor: c.text,
+        fontFamily: 'Instrument Sans',
+      ),
+      cardTheme: const CardThemeData(
+        elevation: 0,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+        ),
+      ),
+      inputDecorationTheme: InputDecorationTheme(
+        filled: true,
+        fillColor: c.surface,
+        border: inputBorder,
+        enabledBorder: inputBorder,
+        focusedBorder: inputBorder.copyWith(
+          borderSide: BorderSide(color: accent, width: 1),
+        ),
+        labelStyle: TextStyle(fontSize: 12, color: c.textDim),
+        floatingLabelStyle: TextStyle(fontSize: 10.5, color: c.accent),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+      ),
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+          backgroundColor: accent,
+          foregroundColor: onAccent,
+          minimumSize: const Size.fromHeight(44),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+          textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+        ),
+      ),
+      appBarTheme: AppBarTheme(
+        backgroundColor: c.bg,
+        foregroundColor: c.text,
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        titleTextStyle: TextStyle(fontSize: 22, fontWeight: FontWeight.w700, letterSpacing: -0.66, color: c.text),
+      ),
+      bottomSheetTheme: BottomSheetThemeData(
+        backgroundColor: c.bg,
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+        ),
+      ),
     );
   }
+}
+
+
+class LittupColors extends ThemeExtension<LittupColors> {
+  final Color bg;
+  final Color surface;
+  final Color surfaceHigh;
+  final Color border;
+  final Color text;
+  final Color textDim;
+  final Color accent;
+  final Color onAccent;
+  final Color ok;
+  final Color warn;
+  final Color info;
+  final Color danger;
+  const LittupColors({
+    required this.bg,
+    required this.surface,
+    required this.surfaceHigh,
+    required this.border,
+    required this.text,
+    required this.textDim,
+    required this.accent,
+    required this.onAccent,
+    required this.ok,
+    required this.warn,
+    required this.info,
+    required this.danger,
+  });
+  @override
+  LittupColors copyWith() => this;
+  @override
+  LittupColors lerp(LittupColors? other, double t) => this;
+}
+
+extension LittupContext on BuildContext {
+  LittupColors get lc => Theme.of(this).extension<LittupColors>()!;
 }
 
 /// Curated catalog. Full catalog lives at getmoshi.app/themes; import
@@ -89,6 +211,7 @@ const littupThemes = <LittupTheme>[
     blue: Color(0xFF00B0FF),
     magenta: Color(0xFFFF00FF),
     cyan: Color(0xFF00E5FF),
+    accent: Color(0xFF00FF41),
   ),
   LittupTheme(
     slug: '0x96f',
@@ -102,6 +225,7 @@ const littupThemes = <LittupTheme>[
     blue: Color(0xFF00CDE8),
     magenta: Color(0xFFA392E8),
     cyan: Color(0xFF9DEAF6),
+    accent: Color(0xFFA392E8),
   ),
   LittupTheme(
     slug: 'atom-one-dark',
@@ -115,6 +239,7 @@ const littupThemes = <LittupTheme>[
     blue: Color(0xFF61AFEF),
     magenta: Color(0xFFC678DD),
     cyan: Color(0xFF56B6C2),
+    accent: Color(0xFF61AFEF),
   ),
   LittupTheme(
     slug: 'dracula',
@@ -128,6 +253,7 @@ const littupThemes = <LittupTheme>[
     blue: Color(0xFFBD93F9),
     magenta: Color(0xFFFF79C6),
     cyan: Color(0xFF8BE9FD),
+    accent: Color(0xFFBD93F9),
   ),
   LittupTheme(
     slug: 'github-dark',
@@ -141,6 +267,7 @@ const littupThemes = <LittupTheme>[
     blue: Color(0xFF6CA4F8),
     magenta: Color(0xFFDB61A2),
     cyan: Color(0xFF2B7489),
+    accent: Color(0xFF6CA4F8),
   ),
   LittupTheme(
     slug: 'cool-night',
@@ -154,6 +281,7 @@ const littupThemes = <LittupTheme>[
     blue: Color(0xFF1376F9),
     magenta: Color(0xFFC792EA),
     cyan: Color(0xFFFF5ED4),
+    accent: Color(0xFF52FFD0),
   ),
   LittupTheme(
     slug: 'ayu',
@@ -167,6 +295,7 @@ const littupThemes = <LittupTheme>[
     blue: Color(0xFF53BDFA),
     magenta: Color(0xFFCDA1FA),
     cyan: Color(0xFF90E1C6),
+    accent: Color(0xFF53BDFA),
   ),
   LittupTheme(
     slug: 'nord',
@@ -180,6 +309,7 @@ const littupThemes = <LittupTheme>[
     blue: Color(0xFF81A1C1),
     magenta: Color(0xFFB48EAD),
     cyan: Color(0xFF88C0D0),
+    accent: Color(0xFF88C0D0),
   ),
   LittupTheme(
     slug: '3024-night',
@@ -193,6 +323,7 @@ const littupThemes = <LittupTheme>[
     blue: Color(0xFF01A0E4),
     magenta: Color(0xFFA16A94),
     cyan: Color(0xFFB5E4F4),
+    accent: Color(0xFF01A0E4),
   ),
   LittupTheme(
     slug: 'adwaita-dark',
@@ -206,6 +337,7 @@ const littupThemes = <LittupTheme>[
     blue: Color(0xFF1E78E4),
     magenta: Color(0xFF9841BB),
     cyan: Color(0xFF0AB9DC),
+    accent: Color(0xFF2EC27E),
   ),
   LittupTheme(
     slug: 'molokai',
@@ -219,6 +351,7 @@ const littupThemes = <LittupTheme>[
     blue: Color(0xFF1080D0),
     magenta: Color(0xFF8700FF),
     cyan: Color(0xFF43A8D0),
+    accent: Color(0xFFFA2573),
   ),
   LittupTheme(
     slug: 'coffee-theme',
@@ -232,6 +365,7 @@ const littupThemes = <LittupTheme>[
     blue: Color(0xFF0225C7),
     magenta: Color(0xFFCA30C7),
     cyan: Color(0xFF00B8BA),
+    accent: Color(0xFF0225C7),
   ),
 ];
 
