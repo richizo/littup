@@ -18,10 +18,10 @@ Moshi + Herdr workflow, released as free software (MIT).
 
 <div align="center">
 
-<img src="screenshots/connect-matrix.png" alt="Connect (Matrix theme)" width="260"/>
+<img src="screenshots/cockpit-matrix.png" alt="Cockpit (Matrix)" width="260"/>
 <img src="screenshots/themes-picker.png" alt="Theme picker" width="260"/>
-<img src="screenshots/theme-dracula.png" alt="Dracula theme" width="260"/>
-<img src="screenshots/theme-coffee.png" alt="Coffee theme" width="260"/>
+<img src="screenshots/cockpit-dracula.png" alt="Cockpit (Dracula)" width="260"/>
+<img src="screenshots/cockpit-coffee.png" alt="Cockpit (Coffee)" width="260"/>
 
 </div>
 
