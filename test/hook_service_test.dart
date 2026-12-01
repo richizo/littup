@@ -1,6 +1,4 @@
 
-import 'dart:async';
-
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -9,8 +7,6 @@ import 'package:littup/hosts/host_repository.dart';
 
 void main() {
   test('HookPoll state transition notifies only once', () async {
-    var calls = 0;
-    Future<void> notify(_, __, ___) async => calls++;
     final plan = const <HerdrWorkspaceInfo>[];
     expect(plan.length <= 1, isTrue);
   });
