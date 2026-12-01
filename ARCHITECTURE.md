@@ -117,21 +117,21 @@ herdr api snapshot
 Real sessions output (`herdr session list --json`):
 
 ```json
-{"sessions":[{"default":true,"name":"default","running":true,"session_dir":"/home/richizo/.config/herdr","socket_path":"/home/richizo/.config/herdr/herdr.sock"}]}
+{"sessions":[{"default":true,"name":"default","running":true,"session_dir":"/home/user/.config/herdr","socket_path":"/home/user/.config/herdr/herdr.sock"}]}
 ```
 
 Real workspace output (`herdr workspace list` — JSON on stdout):
 
 ```json
 {"id":"cli:workspace:list","result":{"type":"workspace_list","workspaces":[
-{"active_tab_id":"wD:t1","agent_status":"working","focused":true,"label":"littup","number":5,"pane_count":1,"tab_count":1,"workspace_id":"wD"},
-{"active_tab_id":"wF:t1","agent_status":"idle","focused":false,"label":"planisa-workflow-sdd","number":1,"pane_count":1,"tab_count":1,"workspace_id":"wF"}
+{"active_tab_id":"wD:t1","agent_status":"working","focused":true,"label":"example-app","number":5,"pane_count":1,"tab_count":1,"workspace_id":"wD"},
+{"active_tab_id":"wF:t1","agent_status":"idle","focused":false,"label":"example-project","number":1,"pane_count":1,"tab_count":1,"workspace_id":"wF"}
 ]}}
 ```
 
 `herdr tab list` and `herdr agent list` expose the same per-pane state.
 `herdr api snapshot` returns agents + tabs + workspaces in one payload.
-Agents states (docs/herdr.dev/agents.mdx): `idle`, `working`, `blocked`.
+Agents states (herdr.dev agents docs): `idle`, `working`, `blocked`.
 `idle` maps to timer "done" in the UI; `unknown` covers anything else.
 
 Result: case C.2 — real data exists via the socket API

@@ -158,6 +158,7 @@ class _ConnectScreenState extends State<ConnectScreen> with WidgetsBindingObserv
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _refreshHosts();
+    _startProbeTimer();
   }
 
   @override
@@ -166,14 +167,22 @@ class _ConnectScreenState extends State<ConnectScreen> with WidgetsBindingObserv
       _probeTimer?.cancel();
     } else if (state == AppLifecycleState.resumed) {
       _refreshHosts();
+      _startProbeTimer();
     }
   }
 
   Future<void> _refreshHosts() async {
-    final list = await _repo.list();
-    if (mounted) _hostsNotifier.value = list;
-    if (!mounted) return;
-    await _probes.probeAll(list);
+    try {
+      final list = await _repo.list();
+      if (!mounted) return;
+      _hostsNotifier.value = list;
+      await _probes.probeAll(list);
+    } catch (e) {
+      debugPrint('[hosts] refresh: ${e.runtimeType}');
+    }
+  }
+
+  void _startProbeTimer() {
     _probeTimer?.cancel();
     _probeTimer = Timer.periodic(const Duration(seconds: 30), (_) => _refreshHosts());
   }
