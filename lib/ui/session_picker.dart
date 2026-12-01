@@ -6,7 +6,7 @@ import 'package:littup/ui/widgets/cockpit.dart';
 
 /// "Agentes": machine pill, Segmented Herdr/Shell, stat counters,
 /// LittCard per running session. Empty state shows `herdr` command.
-class SessionPicker extends StatelessWidget {
+class SessionPicker extends StatefulWidget {
   final List<HerdrSessionInfo> sessions;
   final List<HerdrWorkspaceInfo> workspaces;
   final void Function(HerdrWorkspaceInfo workspace)? onOpenWorkspace;
@@ -31,14 +31,28 @@ class SessionPicker extends StatelessWidget {
   int _count(HerdrAgentState s) => workspaces.where((w) => w.state == s).length;
 
   @override
+  State<SessionPicker> createState() => _SessionPickerState();
+}
+
+class _SessionPickerState extends State<SessionPicker> {
+  int _tab = 0;
+
+  List<HerdrSessionInfo> get sessions => widget.sessions;
+  List<HerdrWorkspaceInfo> get workspaces => widget.workspaces;
+  void Function(HerdrWorkspaceInfo)? get onOpenWorkspace => widget.onOpenWorkspace;
+  Future<void> Function(String?)? get onAttach => widget.onAttach;
+  Future<void> Function()? get onShell => widget.onShell;
+  String get hostLabel => widget.hostLabel;
+  String? get latency => widget.latency;
+  AgentState get probeState => widget.probeState;
+
+  int _count(HerdrAgentState s) => workspaces.where((w) => w.state == s).length;
+
+
+  @override
   Widget build(BuildContext context) {
     final c = context.lc;
-    return DefaultTabController(
-      length: 2,
-      child: Builder(
-        builder: (context) {
-          final tab = DefaultTabController.of(context);
-          return Scaffold(
+    return Scaffold(
             appBar: AppBar(
               leading: const BackButton(),
               title: Row(
@@ -60,13 +74,10 @@ class SessionPicker extends StatelessWidget {
                 children: [
                   const Text('Agentes', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700, letterSpacing: -0.66)),
                   const SizedBox(height: 12),
-                  ListenableBuilder(
-                    listenable: tab,
-                    builder: (context, _) => Segmented(
-                      options: const ['Herdr', 'Shell'],
-                      selected: tab.index,
-                      onSelected: (i) => tab.animateTo(i),
-                    ),
+                  Segmented(
+                    options: const ['Herdr', 'Shell'],
+                    selected: _tab,
+                    onSelected: (i) => setState(() => _tab = i),
                   ),
                   const SizedBox(height: 12),
                   Row(
@@ -79,23 +90,14 @@ class SessionPicker extends StatelessWidget {
                     ],
                   ),
                   const SizedBox(height: 12),
-                  SizedBox(
-                    height: 260,
-                    child: TabBarView(
-                      controller: tab,
-                      children: [
-                        _HerdrTab(sessions: sessions, workspaces: workspaces, onAttach: onAttach, onOpenWorkspace: onOpenWorkspace, onShell: onShell),
-                        _ShellTab(onShell: onShell ?? () => onAttach(null)),
-                      ],
-                    ),
-                  ),
+                  if (_tab == 0)
+                    _HerdrTab(sessions: sessions, workspaces: workspaces, onAttach: onAttach!, onOpenWorkspace: onOpenWorkspace, onShell: onShell)
+                  else
+                    _ShellTab(onShell: onShell ?? () => onAttach!(null)),
                 ],
               ),
             ),
           );
-        },
-      ),
-    );
   }
 }
 

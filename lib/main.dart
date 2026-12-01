@@ -267,7 +267,7 @@ class _ConnectScreenState extends State<ConnectScreen> with WidgetsBindingObserv
       final activeConn = result.connection;
       final prefix = result.prefix;
       final sessions = result.sessions;
-      final workspaces = await HerdrClient(result.connection).listWorkspaces('default').catchError((_) => <HerdrWorkspaceInfo>[]);
+      final workspaces = await HerdrClient(result.connection).listWorkspaces().catchError((_) => <HerdrWorkspaceInfo>[]);
       // Save only after first successful connection.
       final saved = connector.toSavedHost(
         id: editingId ?? newHostId(),

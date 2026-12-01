@@ -53,7 +53,7 @@ class HookPoll {
   /// Polls workspaces and notifies when an agent enters `blocked`.
   /// Fires once per transition (no repeat while state stays blocked).
   Future<void> pollWorkspacesOnce() async {
-    final workspaces = await herdr.listWorkspaces('default');
+    final workspaces = await herdr.listWorkspaces();
     for (final w in workspaces) {
       final prev = _lastState[w.id];
       _lastState[w.id] = w.state;

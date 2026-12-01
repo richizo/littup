@@ -126,9 +126,15 @@ List<HerdrWorkspaceInfo> parseWorkspacesJson(String raw) {
     if (e is! Map) throw FormatException('Workspace entry is not an object');
     list.add(HerdrWorkspaceInfo.fromJson(Map<String, dynamic>.from(e)));
   }
-  // Blocked first, then working, done, unknown.
-  list.sort((a, b) => a.state.index.compareTo(b.state.index));
-  return list;
+  // Blocked first, then working, done, unknown. Decorate with the
+  // original index to keep ties in input order (stable sort).
+  final decorated = list.indexed.toList()
+    ..sort((a, b) {
+      final cmp = a.$2.state.index.compareTo(b.$2.state.index);
+      if (cmp != 0) return cmp;
+      return a.$1.compareTo(b.$1);
+    });
+  return decorated.map((e) => e.$2).toList();
 }
 
 class HerdrPrefix {
@@ -248,8 +254,9 @@ class HerdrClient {
   }
 
   /// Lists workspaces with agent states via the socket API.
-  Future<List<HerdrWorkspaceInfo>> listWorkspaces(String sessionName) async {
-    // Never interpolate untrusted text; allowlist will be enforced by caller.
+  /// `herdr workspace list` has no --session flag in Herdr 0.9.5
+  /// (see ARCHITECTURE.md), so only the default session is queried.
+  Future<List<HerdrWorkspaceInfo>> listWorkspaces() async {
     final out = await connection.execute('herdr workspace list');
     try {
       return parseWorkspacesJson(out);
