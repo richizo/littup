@@ -62,7 +62,8 @@ void main() {
 
 class LittupApp extends StatelessWidget {
   final dynamic notifications;
-  const LittupApp({super.key, this.notifications});
+  final HostRepository? repository;
+  const LittupApp({super.key, this.notifications, this.repository});
 
   @override
   Widget build(BuildContext context) {
@@ -83,7 +84,7 @@ class LittupApp extends StatelessWidget {
         child: MaterialApp(
           title: 'littup',
           theme: theme.toThemeData(),
-          home: const ConnectScreen(),
+          home: ConnectScreen(repository: repository),
         ),
       ),
     );
@@ -91,7 +92,8 @@ class LittupApp extends StatelessWidget {
 }
 
 class ConnectScreen extends StatefulWidget {
-  const ConnectScreen({super.key});
+  final HostRepository? repository;
+  const ConnectScreen({super.key, this.repository});
 
   @override
   State<ConnectScreen> createState() => _ConnectScreenState();
@@ -136,13 +138,12 @@ class _ConnectScreenState extends State<ConnectScreen> with WidgetsBindingObserv
   final _keyPem = TextEditingController();
   bool _busy = false;
   String? _error;
-  final HostRepository _repo = SecureHostRepository();
+  late final HostRepository _repo = widget.repository ?? SecureHostRepository();
   final ValueNotifier<List<SavedHost>> _hostsNotifier = ValueNotifier([]);
   final ProbeController _probes = ProbeController();
   Timer? _probeTimer;
   bool _rememberCreds = false;
-  String? _editingId;
-  bool _sheetOpen = false;
+  String? _editingIdLocal;
 
   @override
   void initState() {
@@ -183,17 +184,47 @@ class _ConnectScreenState extends State<ConnectScreen> with WidgetsBindingObserv
     super.dispose();
   }
 
-  Future<void> _connect() async {
-    if (!_form.currentState!.validate()) return;
+  Future<void> _submitForm() async {
+    final formState = _form.currentState;
+    if (formState == null || !formState.validate()) return;
+    final hostname = _host.text.trim();
+    final port = int.tryParse(_port.text.trim());
+    final username = _user.text.trim();
+    if (port == null) return;
+    await _connectWith(
+      hostname: hostname,
+      port: port,
+      username: username,
+      password: _password.text.isEmpty ? null : _password.text,
+      privateKeyPem: _keyPem.text.isEmpty ? null : _keyPem.text,
+    );
+  }
+
+  Future<void> _connectSavedFlow(SavedHost h, {String? password, String? privateKeyPem}) async {
+    await _connectWith(
+      hostname: h.hostname,
+      port: h.port,
+      username: h.username,
+      password: password,
+      privateKeyPem: privateKeyPem,
+      editingId: h.id,
+    );
+  }
+
+  Future<void> _connectWith({
+    required String hostname,
+    required int port,
+    required String username,
+    String? password,
+    String? privateKeyPem,
+    String? editingId,
+  }) async {
     setState(() {
       _busy = true;
       _error = null;
     });
     SshConnection? conn;
     try {
-      final hostname = _host.text.trim();
-      final port = int.parse(_port.text.trim());
-      final username = _user.text.trim();
       final connector = HostConnector(
         onMismatch: (presented, pinned) async {
           if (mounted) {
@@ -229,8 +260,8 @@ class _ConnectScreenState extends State<ConnectScreen> with WidgetsBindingObserv
         hostname: hostname,
         port: port,
         username: username,
-        password: _password.text.isEmpty ? null : _password.text,
-        privateKeyPem: _keyPem.text.isEmpty ? null : _keyPem.text,
+        password: password,
+        privateKeyPem: privateKeyPem,
       );
       conn = result.connection;
       final activeConn = result.connection;
@@ -239,7 +270,7 @@ class _ConnectScreenState extends State<ConnectScreen> with WidgetsBindingObserv
       final workspaces = await HerdrClient(result.connection).listWorkspaces('default').catchError((_) => <HerdrWorkspaceInfo>[]);
       // Save only after first successful connection.
       final saved = connector.toSavedHost(
-        id: _editingId ?? newHostId(),
+        id: editingId ?? newHostId(),
         name: hostname,
         hostname: hostname,
         port: port,
@@ -255,9 +286,10 @@ class _ConnectScreenState extends State<ConnectScreen> with WidgetsBindingObserv
         }
       }
       await _refreshHosts();
-      if (_sheetOpen && mounted) {
-        Navigator.of(context).pop();
+      if (mounted) {
+        Navigator.of(context).pop(null);
       }
+      _editingIdLocal = null;
       if (!mounted) {
         await conn.close();
         return;
@@ -361,39 +393,39 @@ class _ConnectScreenState extends State<ConnectScreen> with WidgetsBindingObserv
 
 
   Future<void> _connectSaved(SavedHost h) async {
-    _host.text = h.hostname;
-    _user.text = h.username;
-    _port.text = h.port.toString();
-    _editingId = h.id;
     final secret = await _repo.getSecret(h.id);
     if (secret == null) {
       _password.clear();
       _keyPem.clear();
+      _host.text = h.hostname;
+      _user.text = h.username;
+      _port.text = h.port.toString();
+      _rememberCreds = false;
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Credencial não salva. Digite senha ou chave.')),
         );
       }
-      _sheetOpen = true;
       await _newMachine();
-      _sheetOpen = false;
       return;
     }
-    if (secret.startsWith('-----BEGIN')) {
-      _keyPem.text = secret;
-    } else {
-      _password.text = secret;
-    }
-    await _connect();
+    final isKey = secret.startsWith('-----BEGIN');
+    await _connectSavedFlow(
+      h,
+      password: isKey ? null : secret,
+      privateKeyPem: isKey ? secret : null,
+    );
   }
 
   void _editHost(SavedHost h) {
     _host.text = h.hostname;
     _user.text = h.username;
     _port.text = h.port.toString();
-    _editingId = h.id;
-    _sheetOpen = true;
-    _newMachine().whenComplete(() => _sheetOpen = false);
+    _editingIdLocal = h.id;
+    _password.clear();
+    _keyPem.clear();
+    _rememberCreds = false;
+    _newMachine(editingId: h.id);
   }
 
   Future<void> _duplicateHost(SavedHost h) async {
@@ -424,7 +456,17 @@ class _ConnectScreenState extends State<ConnectScreen> with WidgetsBindingObserv
     await _refreshHosts();
   }
 
-  Future<void> _newMachine() async {
+  Future<void> _newMachine({String? editingId}) async {
+    _editingIdLocal = editingId;
+    if (editingId == null) {
+      _host.clear();
+      _user.clear();
+      _port.text = '22';
+      _password.clear();
+      _keyPem.clear();
+      _rememberCreds = false;
+    }
+    setState(() {});
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -436,8 +478,11 @@ class _ConnectScreenState extends State<ConnectScreen> with WidgetsBindingObserv
           bottom: MediaQuery.of(context).viewInsets.bottom + 16,
         ),
         child: StatefulBuilder(
+          // ignore: unused_element_parameter
+          key: ValueKey(_editingIdLocal),
           builder: (context, setSheetState) => _MachineForm(
-            onConnect: _connect,
+            formKey: _form,
+            onConnect: _submitForm,
             host: _host,
             user: _user,
             port: _port,
@@ -706,6 +751,7 @@ class _MachineForm extends StatelessWidget {
   final bool busy;
   final bool remember;
   final ValueChanged<bool> onRememberChanged;
+  final GlobalKey<FormState>? formKey;
 
   static void _noop(bool _) {}
 
@@ -719,12 +765,15 @@ class _MachineForm extends StatelessWidget {
     required this.busy,
     this.remember = false,
     this.onRememberChanged = _noop,
+    this.formKey,
   });
 
   @override
   Widget build(BuildContext context) {
     final c = context.lc;
-    return Column(
+    return Form(
+      key: formKey,
+      child: Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -740,9 +789,26 @@ class _MachineForm extends StatelessWidget {
         const SizedBox(height: 12),
         Row(
           children: [
-            Expanded(child: TextFormField(controller: user, decoration: const InputDecoration(labelText: 'User'))),
+            Expanded(
+              child: TextFormField(
+                controller: user,
+                decoration: const InputDecoration(labelText: 'User'),
+                validator: (v) => (v == null || v.trim().isEmpty) ? 'Required' : null,
+              ),
+            ),
             const SizedBox(width: 12),
-            SizedBox(width: 90, child: TextFormField(controller: port, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Port'))),
+            SizedBox(
+              width: 90,
+              child: TextFormField(
+                controller: port,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(labelText: 'Port'),
+                validator: (v) {
+                  final n = int.tryParse((v ?? '').trim());
+                  return (n == null || n < 1 || n > 65535) ? '1-65535' : null;
+                },
+              ),
+            ),
           ],
         ),
         const SizedBox(height: 12),
@@ -773,6 +839,7 @@ class _MachineForm extends StatelessWidget {
           ),
         ),
       ],
+      ),
     );
   }
 }
