@@ -154,6 +154,7 @@ class _ConnectScreenState extends State<ConnectScreen> with WidgetsBindingObserv
   bool _rememberCreds = false;
   String? _editingIdLocal;
   bool _sheetOpen = false;
+  bool _explicitRememberChanged = false;
 
   @override
   void initState() {
@@ -309,7 +310,7 @@ class _ConnectScreenState extends State<ConnectScreen> with WidgetsBindingObserv
           await _repo.putSecret(saved.id, 'key', _keyPem.text);
         }
       }
-      if (!_rememberCreds) {
+      if (editingId != null && !_rememberCreds && _explicitRememberChanged) {
         await _repo.removeSecret(saved.id);
       }
       await _refreshHosts();
@@ -341,7 +342,7 @@ class _ConnectScreenState extends State<ConnectScreen> with WidgetsBindingObserv
             sessions: sessions,
             workspaces: workspaces,
             liveWorkspaces: workspacesNotifier,
-            hostLabel: _host.text.trim().isEmpty ? hostname : _host.text.trim(),
+            hostLabel: hostname,
             onAttach: (name) async {
               final cmd = HerdrClient.buildAttachCommand(name, sessions);
               await Navigator.of(context).push(
@@ -459,13 +460,14 @@ class _ConnectScreenState extends State<ConnectScreen> with WidgetsBindingObserv
       _host.text = h.hostname;
       _user.text = h.username;
       _port.text = h.port.toString();
-      _rememberCreds = false;
+      _rememberCreds = true; // preserve saved host, avoid duplicate
+      _explicitRememberChanged = false;
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Credencial não salva. Digite senha ou chave.')),
         );
       }
-      await _newMachine();
+      await _newMachine(editingId: h.id);
       return;
     }
     await _connectSavedFlow(
@@ -524,6 +526,7 @@ class _ConnectScreenState extends State<ConnectScreen> with WidgetsBindingObserv
       _password.clear();
       _keyPem.clear();
       _rememberCreds = false;
+      _explicitRememberChanged = false;
     }
     setState(() {});
     await showModalBottomSheet<void>(
@@ -551,6 +554,7 @@ class _ConnectScreenState extends State<ConnectScreen> with WidgetsBindingObserv
             remember: _rememberCreds,
             onRememberChanged: (v) {
               _rememberCreds = v;
+              _explicitRememberChanged = true;
               setSheetState(() {});
             },
           ),

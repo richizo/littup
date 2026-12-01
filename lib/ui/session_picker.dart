@@ -36,6 +36,7 @@ class SessionPicker extends StatefulWidget {
 
 class _SessionPickerState extends State<SessionPicker> {
   int _tab = 0;
+  late final ValueNotifier<List<HerdrWorkspaceInfo>> _fallbackNotifier = ValueNotifier(widget.workspaces);
 
   List<HerdrSessionInfo> get sessions => widget.sessions;
   ValueNotifier<List<HerdrWorkspaceInfo>>? get _live => widget.liveWorkspaces;
@@ -46,8 +47,6 @@ class _SessionPickerState extends State<SessionPicker> {
   String get hostLabel => widget.hostLabel;
   String? get latency => widget.latency;
   AgentState get probeState => widget.probeState;
-
-  int _count(HerdrAgentState s) => workspaces.where((w) => w.state == s).length;
 
 
   @override
@@ -81,14 +80,20 @@ class _SessionPickerState extends State<SessionPicker> {
                     onSelected: (i) => setState(() => _tab = i),
                   ),
                   const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      Expanded(child: StatCounter(count: _count(HerdrAgentState.blocked), label: 'bloqueado', state: AgentState.blocked)),
-                      const SizedBox(width: 8),
-                      Expanded(child: StatCounter(count: _count(HerdrAgentState.working), label: 'rodando', state: AgentState.working)),
-                      const SizedBox(width: 8),
-                      Expanded(child: StatCounter(count: _count(HerdrAgentState.done), label: 'prontos', state: AgentState.done)),
-                    ],
+                  ValueListenableBuilder<List<HerdrWorkspaceInfo>>(
+                    valueListenable: _live ?? _fallbackNotifier,
+                    builder: (context, live, _) {
+                      int cnt(HerdrAgentState s) => live.where((w) => w.state == s).length;
+                      return Row(
+                        children: [
+                          Expanded(child: StatCounter(count: cnt(HerdrAgentState.blocked), label: 'bloqueado', state: AgentState.blocked)),
+                          const SizedBox(width: 8),
+                          Expanded(child: StatCounter(count: cnt(HerdrAgentState.working), label: 'rodando', state: AgentState.working)),
+                          const SizedBox(width: 8),
+                          Expanded(child: StatCounter(count: cnt(HerdrAgentState.done), label: 'prontos', state: AgentState.done)),
+                        ],
+                      );
+                    },
                   ),
                   const SizedBox(height: 12),
                   if (_tab == 0)
