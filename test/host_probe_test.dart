@@ -49,6 +49,14 @@ void main() {
     expect(latency, isNull);
   });
 
+  test('looksLikeTailscale', () {
+    expect(looksLikeTailscale('dev.tailnet.ts.net'), isTrue);
+    expect(looksLikeTailscale('100.101.4.22'), isTrue);
+    expect(looksLikeTailscale('100.128.0.1'), isFalse);
+    expect(looksLikeTailscale('192.168.1.5'), isFalse);
+    expect(looksLikeTailscale('example.com'), isFalse);
+  });
+
   test('looksLikeMagicDns', () {
     expect(looksLikeMagicDns('host.ts.net'), isTrue);
     expect(looksLikeMagicDns('192.168.1.1'), isTrue);

@@ -71,8 +71,15 @@ class ProbeController {
   }
 }
 
-/// Guesses whether a failing host is likely MagicDNS/Tailscale.
-bool looksLikeMagicDns(String hostname) {
+/// True for MagicDNS names (.ts.net) or Tailnet IPv4 (100.64.0.0/10).
+bool looksLikeTailscale(String hostname) {
   final h = hostname.toLowerCase();
-  return h.endsWith('.ts.net') || h.contains('.');
+  if (h.endsWith('.ts.net')) return true;
+  final parts = h.split('.');
+  if (parts.length != 4) return false;
+  final o = parts.map(int.tryParse).toList();
+  if (o.any((v) => v == null || v < 0 || v > 255)) return false;
+  return o[0] == 100 && o[1]! >= 64 && o[1]! <= 127;
 }
+
+bool looksLikeMagicDns(String hostname) => looksLikeTailscale(hostname);

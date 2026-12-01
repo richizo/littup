@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 
 import 'package:littup/herdr/herdr_service.dart';
 import 'package:littup/hooks/deep_link.dart';
+import 'package:littup/hooks/hook_service.dart';
 import 'package:littup/hosts/host_connector.dart';
 import 'package:littup/hosts/host_probe.dart';
 import 'package:littup/hosts/host_repository.dart';
@@ -19,6 +20,8 @@ import 'package:littup/ui/widgets/cockpit.dart';
 import 'package:xterm/xterm.dart' show Terminal;
 
 final themeNotifier = ValueNotifier<LittupTheme>(littupThemes.first);
+final workspacesNotifier = ValueNotifier<List<HerdrWorkspaceInfo>>([]);
+FlutterLocalNotificationsPlugin? globalNotifications;
 
 Future<void> loadPersistedTheme() async {
   try {
@@ -52,7 +55,11 @@ void main() {
       await LittupLinks(onLink: _onDeepLink).init();
     } catch (_) {}
     try {
-      await initNotifications();
+      final plugin = await initNotifications();
+      globalNotifications = plugin;
+      await plugin
+          .resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>()
+          ?.requestNotificationsPermission();
     } catch (_) {}
     try {
       await loadPersistedTheme();
@@ -267,7 +274,7 @@ class _ConnectScreenState extends State<ConnectScreen> with WidgetsBindingObserv
       final activeConn = result.connection;
       final prefix = result.prefix;
       final sessions = result.sessions;
-      final workspaces = await HerdrClient(result.connection).listWorkspaces().catchError((_) => <HerdrWorkspaceInfo>[]);
+      workspacesNotifier.value = workspaces;
       // Save only after first successful connection.
       final saved = connector.toSavedHost(
         id: editingId ?? newHostId(),
@@ -294,6 +301,17 @@ class _ConnectScreenState extends State<ConnectScreen> with WidgetsBindingObserv
         await conn.close();
         return;
       }
+      final hookService = HookService(
+        herdr: HerdrClient(activeConn),
+        sink: workspacesNotifier,
+        notify: (id, title, body) async {
+          final plugin = globalNotifications;
+          if (plugin != null) {
+            await showLocalForWorkspace(plugin, id, title, body);
+          }
+        },
+      );
+      hookService.start();
       Navigator.of(context).push(
         MaterialPageRoute<void>(
           builder: (_) => SessionPicker(
@@ -657,7 +675,7 @@ class _HostMenu extends StatelessWidget {
                   : state == ProbeStatus.checking
                       ? '…'
                       : 'sem resposta';
-              final hint = state == ProbeStatus.offline && looksLikeMagicDns(host.hostname)
+              final hint = state == ProbeStatus.offline && looksLikeTailscale(host.hostname)
                   ? ' · Tailscale está ligado?'
                   : '';
               return HostCard(

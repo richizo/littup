@@ -25,7 +25,7 @@ String deepLinkToCommand(Uri uri, List<HerdrSessionInfo> allowed) {
 /// running set changes. Background push is post-MVP (no relay/FCM).
 class HookPoll {
   final HerdrClient herdr;
-  final Future<void> Function(String title, String body) notify;
+  final Future<void> Function(String workspaceId, String title, String body) notify;
   final Duration interval;
 
   HookPoll({
@@ -35,6 +35,9 @@ class HookPoll {
   });
 
   Set<String> _last = {};
+  List<HerdrWorkspaceInfo> _latest = [];
+
+  List<HerdrWorkspaceInfo> get latest => _latest;
   final Map<String, HerdrAgentState> _lastState = {};
 
   Future<void> pollOnce() async {
@@ -44,6 +47,7 @@ class HookPoll {
     _last = current;
     if (changed && current.isNotEmpty) {
       await notify(
+        'sessions',
         'Herdr sessions changed',
         'Running: ${current.join(", ")}',
       );
@@ -52,18 +56,21 @@ class HookPoll {
 
   /// Polls workspaces and notifies when an agent enters `blocked`.
   /// Fires once per transition (no repeat while state stays blocked).
-  Future<void> pollWorkspacesOnce() async {
+  Future<List<HerdrWorkspaceInfo>> pollWorkspacesOnce() async {
     final workspaces = await herdr.listWorkspaces();
+    _latest = workspaces;
     for (final w in workspaces) {
       final prev = _lastState[w.id];
       _lastState[w.id] = w.state;
       if (w.state == HerdrAgentState.blocked && prev != HerdrAgentState.blocked) {
         await notify(
+          w.id,
           'Blocked agent',
           '${w.name} pede sua atenção',
         );
       }
     }
+    return _latest;
   }
 
   static bool _setEquals(Set<String> a, Set<String> b) =>
@@ -75,6 +82,18 @@ Future<FlutterLocalNotificationsPlugin> initNotifications() async {
   const settings = AndroidInitializationSettings('@mipmap/ic_launcher');
   await plugin.initialize(settings: const InitializationSettings(android: settings));
   return plugin;
+}
+
+int workspaceNotifyId(String workspaceId) => workspaceId.hashCode;
+
+Future<void> showLocalForWorkspace(FlutterLocalNotificationsPlugin plugin, String workspaceId, String title, String body) async {
+  const android = AndroidNotificationDetails(
+    'littup-hooks',
+    'littup hooks',
+    importance: Importance.defaultImportance,
+    priority: Priority.defaultPriority,
+  );
+  await plugin.show(id: workspaceNotifyId(workspaceId), title: title, body: body, notificationDetails: const NotificationDetails(android: android));
 }
 
 Future<void> showLocal(FlutterLocalNotificationsPlugin plugin, String title, String body) async {
