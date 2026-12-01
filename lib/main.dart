@@ -459,7 +459,7 @@ class _ConnectScreenState extends State<ConnectScreen> with WidgetsBindingObserv
       _host.text = h.hostname;
       _user.text = h.username;
       _port.text = h.port.toString();
-      _rememberCreds = true; // preserve saved host, avoid duplicate
+      _rememberCreds = false;
       _explicitRememberChanged = false;
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
