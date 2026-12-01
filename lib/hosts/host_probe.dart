@@ -54,7 +54,11 @@ class ProbeController {
 
   Future<void> _probe(SavedHost h) async {
     final notifier = stateFor(h.id);
-    notifier.value = const ProbeState(ProbeStatus.checking);
+    if (notifier.value.status == ProbeStatus.online || notifier.value.status == ProbeStatus.offline) {
+      // keep last result until the new one arrives
+    } else {
+      notifier.value = const ProbeState(ProbeStatus.checking);
+    }
     final latency = await probeTcp(h.hostname, h.port);
     if (latency == null) {
       notifier.value = const ProbeState(ProbeStatus.offline);

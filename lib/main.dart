@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter/services.dart';
 
 import 'package:littup/herdr/herdr_service.dart';
@@ -274,6 +275,7 @@ class _ConnectScreenState extends State<ConnectScreen> with WidgetsBindingObserv
       final activeConn = result.connection;
       final prefix = result.prefix;
       final sessions = result.sessions;
+      final workspaces = await HerdrClient(result.connection).listWorkspaces().catchError((_) => <HerdrWorkspaceInfo>[]);
       workspacesNotifier.value = workspaces;
       // Save only after first successful connection.
       final saved = connector.toSavedHost(
@@ -687,7 +689,7 @@ class _HostMenu extends StatelessWidget {
                         : AgentState.offline,
                 latency: latency,
                 address: '${host.username}@${host.hostname}:${host.port}$hint',
-                tags: const ['Herdr'],
+                tags: looksLikeTailscale(host.hostname) ? const ['Tailscale'] : const [],
               );
             },
           ),
