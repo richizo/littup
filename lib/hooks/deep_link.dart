@@ -35,6 +35,7 @@ class HookPoll {
   });
 
   Set<String> _last = {};
+  final Map<String, HerdrAgentState> _lastState = {};
 
   Future<void> pollOnce() async {
     final sessions = await herdr.listRunning();
@@ -46,6 +47,22 @@ class HookPoll {
         'Herdr sessions changed',
         'Running: ${current.join(", ")}',
       );
+    }
+  }
+
+  /// Polls workspaces and notifies when an agent enters `blocked`.
+  /// Fires once per transition (no repeat while state stays blocked).
+  Future<void> pollWorkspacesOnce() async {
+    final workspaces = await herdr.listWorkspaces('default');
+    for (final w in workspaces) {
+      final prev = _lastState[w.id];
+      _lastState[w.id] = w.state;
+      if (w.state == HerdrAgentState.blocked && prev != HerdrAgentState.blocked) {
+        await notify(
+          'Blocked agent',
+          '${w.name} pede sua atenção',
+        );
+      }
     }
   }
 

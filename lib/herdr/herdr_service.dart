@@ -63,6 +63,74 @@ List<HerdrSessionInfo> parseSessionsJson(String raw) {
 List<HerdrSessionInfo> runningSessions(String raw) =>
     parseSessionsJson(raw).where((s) => s.running).toList();
 
+
+enum HerdrAgentState { blocked, working, done, unknown }
+
+HerdrAgentState agentStateFromHerdr(String? raw) {
+  switch (raw?.toLowerCase()) {
+    case 'blocked':
+      return HerdrAgentState.blocked;
+    case 'working':
+      return HerdrAgentState.working;
+    case 'idle':
+      return HerdrAgentState.done;
+    default:
+      return HerdrAgentState.unknown;
+  }
+}
+
+class HerdrWorkspaceInfo {
+  final String id;
+  final String name;
+  final int tabCount;
+  final HerdrAgentState state;
+
+  const HerdrWorkspaceInfo({
+    required this.id,
+    required this.name,
+    required this.tabCount,
+    required this.state,
+  });
+
+  factory HerdrWorkspaceInfo.fromJson(Map<String, dynamic> json) {
+    final id = json['workspace_id'];
+    final label = json['label'];
+    final tabs = json['tab_count'];
+    final status = json['agent_status'];
+    if (id is! String || label is! String) {
+      throw FormatException('Workspace missing id/label: $json');
+    }
+    return HerdrWorkspaceInfo(
+      id: id,
+      name: label,
+      tabCount: tabs is num ? tabs.toInt() : 0,
+      state: agentStateFromHerdr(status is String ? status : null),
+    );
+  }
+}
+
+List<HerdrWorkspaceInfo> parseWorkspacesJson(String raw) {
+  final trimmed = raw.trim();
+  if (trimmed.isEmpty) return const [];
+  final decoded = jsonDecode(trimmed);
+  if (decoded is! Map) {
+    throw FormatException('Expected JSON object, got ${decoded.runtimeType}');
+  }
+  final result = decoded['result'];
+  final workspaces = result is Map ? result['workspaces'] : null;
+  final items = workspaces ?? decoded['workspaces'] ?? decoded['sessions'];
+  if (items == null) return const [];
+  if (items is! List) throw FormatException('Expected workspaces array');
+  final list = <HerdrWorkspaceInfo>[];
+  for (final e in items) {
+    if (e is! Map) throw FormatException('Workspace entry is not an object');
+    list.add(HerdrWorkspaceInfo.fromJson(Map<String, dynamic>.from(e)));
+  }
+  // Blocked first, then working, done, unknown.
+  list.sort((a, b) => a.state.index.compareTo(b.state.index));
+  return list;
+}
+
 class HerdrPrefix {
   // Reads ~/.config/herdr/config.toml: [keys] prefix = "ctrl+b"
   // or prefix = ["ctrl+space", "ctrl+s"].
@@ -176,6 +244,17 @@ class HerdrClient {
       return runningSessions(out);
     } on FormatException catch (e) {
       throw HerdrException('Unexpected herdr output: $e');
+    }
+  }
+
+  /// Lists workspaces with agent states via the socket API.
+  Future<List<HerdrWorkspaceInfo>> listWorkspaces(String sessionName) async {
+    // Never interpolate untrusted text; allowlist will be enforced by caller.
+    final out = await connection.execute('herdr workspace list');
+    try {
+      return parseWorkspacesJson(out);
+    } on FormatException catch (e) {
+      throw HerdrException('Unexpected workspace output: $e');
     }
   }
 

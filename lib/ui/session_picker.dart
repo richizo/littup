@@ -8,6 +8,8 @@ import 'package:littup/ui/widgets/cockpit.dart';
 /// LittCard per running session. Empty state shows `herdr` command.
 class SessionPicker extends StatelessWidget {
   final List<HerdrSessionInfo> sessions;
+  final List<HerdrWorkspaceInfo> workspaces;
+  final void Function(HerdrWorkspaceInfo workspace)? onOpenWorkspace;
   final Future<void> Function(String? sessionName) onAttach;
   final Future<void> Function()? onShell;
   final String hostLabel;
@@ -16,11 +18,15 @@ class SessionPicker extends StatelessWidget {
   const SessionPicker({
     super.key,
     required this.sessions,
+    this.workspaces = const [],
+    this.onOpenWorkspace,
     required this.onAttach,
     this.onShell,
     this.hostLabel = 'desktop-home',
     this.latency = '12ms',
   });
+
+  int _count(HerdrAgentState s) => workspaces.where((w) => w.state == s).length;
 
   @override
   Widget build(BuildContext context) {
@@ -61,12 +67,12 @@ class SessionPicker extends StatelessWidget {
                   ),
                   const SizedBox(height: 12),
                   Row(
-                    children: const [
-                      Expanded(child: StatCounter(count: 0, label: 'bloqueado', state: AgentState.blocked)),
-                      SizedBox(width: 8),
-                      Expanded(child: StatCounter(count: 0, label: 'rodando', state: AgentState.working)),
-                      SizedBox(width: 8),
-                      Expanded(child: StatCounter(count: 0, label: 'prontos', state: AgentState.done)),
+                    children: [
+                      Expanded(child: StatCounter(count: _count(HerdrAgentState.blocked), label: 'bloqueado', state: AgentState.blocked)),
+                      const SizedBox(width: 8),
+                      Expanded(child: StatCounter(count: _count(HerdrAgentState.working), label: 'rodando', state: AgentState.working)),
+                      const SizedBox(width: 8),
+                      Expanded(child: StatCounter(count: _count(HerdrAgentState.done), label: 'prontos', state: AgentState.done)),
                     ],
                   ),
                   const SizedBox(height: 12),
@@ -75,7 +81,7 @@ class SessionPicker extends StatelessWidget {
                     child: TabBarView(
                       controller: tab,
                       children: [
-                        _HerdrTab(sessions: sessions, onAttach: onAttach),
+                        _HerdrTab(sessions: sessions, workspaces: workspaces, onAttach: onAttach, onOpenWorkspace: onOpenWorkspace),
                         _ShellTab(onShell: onShell ?? () => onAttach(null)),
                       ],
                     ),
@@ -92,9 +98,11 @@ class SessionPicker extends StatelessWidget {
 
 class _HerdrTab extends StatelessWidget {
   final List<HerdrSessionInfo> sessions;
+  final List<HerdrWorkspaceInfo> workspaces;
   final Future<void> Function(String? sessionName) onAttach;
+  final void Function(HerdrWorkspaceInfo workspace)? onOpenWorkspace;
 
-  const _HerdrTab({required this.sessions, required this.onAttach});
+  const _HerdrTab({required this.sessions, required this.workspaces, required this.onAttach, this.onOpenWorkspace});
 
   @override
   Widget build(BuildContext context) {
@@ -125,8 +133,56 @@ class _HerdrTab extends StatelessWidget {
         ),
       );
     }
+    AgentState ledFor(HerdrAgentState s) {
+      switch (s) {
+        case HerdrAgentState.blocked:
+          return AgentState.blocked;
+        case HerdrAgentState.working:
+          return AgentState.working;
+        case HerdrAgentState.done:
+          return AgentState.done;
+        case HerdrAgentState.unknown:
+          return AgentState.offline;
+      }
+    }
+
     return Column(
       children: [
+        for (final w in workspaces)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () => onOpenWorkspace?.call(w),
+              child: LittCard(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                child: Row(
+                  children: [
+                    StatusLed(state: ledFor(w.state)),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            w.name,
+                            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          Text(
+                            '${w.id} · ${w.tabCount} aba(s)',
+                            style: TextStyle(fontFamily: 'JetBrains Mono', fontSize: 10.5, color: c.textDim),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    const Icon(Icons.chevron_right, size: 20),
+                  ],
+                ),
+              ),
+            ),
+          ),
         for (final s in sessions)
           Padding(
             padding: const EdgeInsets.only(bottom: 8),
