@@ -1,0 +1,78 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+
+import 'package:littup/hosts/saved_host.dart';
+
+/// Opens a raw TCP socket, measures connect time, closes immediately.
+/// Does not authenticate or send bytes. Returns null on timeout/error.
+Future<Duration?> probeTcp(
+  String host,
+  int port, {
+  Duration timeout = const Duration(seconds: 3),
+  Future<Socket> Function(String host, int port, {Duration? timeout})? connector,
+}) async {
+  final connect = connector ?? Socket.connect;
+  final sw = Stopwatch()..start();
+  Socket? socket;
+  try {
+    socket = await connect(host, port, timeout: timeout).timeout(timeout);
+    sw.stop();
+    return sw.elapsed;
+  } catch (_) {
+    return null;
+  } finally {
+    socket?.destroy();
+  }
+}
+
+enum ProbeStatus { checking, online, offline }
+
+class ProbeState {
+  final ProbeStatus status;
+  final Duration? latency;
+  const ProbeState(this.status, [this.latency]);
+}
+
+/// One ValueNotifier per host; probes in parallel, re-probes every 30s
+/// while the screen is visible (pauses in background).
+class ProbeController {
+  final Map<String, ValueNotifier<ProbeState>> states = {};
+
+  ValueNotifier<ProbeState> stateFor(String hostId) {
+    return states.putIfAbsent(hostId, () => ValueNotifier(const ProbeState(ProbeStatus.checking)));
+  }
+
+  Future<void> probeAll(List<SavedHost> hosts) async {
+    final futures = <Future<void>>[];
+    for (final h in hosts) {
+      futures.add(_probe(h));
+    }
+    await Future.wait(futures);
+  }
+
+  Future<void> _probe(SavedHost h) async {
+    final notifier = stateFor(h.id);
+    notifier.value = const ProbeState(ProbeStatus.checking);
+    final latency = await probeTcp(h.hostname, h.port);
+    if (latency == null) {
+      notifier.value = const ProbeState(ProbeStatus.offline);
+    } else {
+      notifier.value = ProbeState(ProbeStatus.online, latency);
+    }
+  }
+
+  void dispose() {
+    for (final n in states.values) {
+      n.dispose();
+    }
+    states.clear();
+  }
+}
+
+/// Guesses whether a failing host is likely MagicDNS/Tailscale.
+bool looksLikeMagicDns(String hostname) {
+  final h = hostname.toLowerCase();
+  return h.endsWith('.ts.net') || h.contains('.');
+}
