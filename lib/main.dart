@@ -431,7 +431,7 @@ class _ConnectScreenState extends State<ConnectScreen> with WidgetsBindingObserv
 
   Future<void> _connectSaved(SavedHost h) async {
     final secret = await _repo.getSecret(h.id);
-    if (secret == null) {
+    if (secret.password == null && secret.privateKey == null) {
       _password.clear();
       _keyPem.clear();
       _host.text = h.hostname;
@@ -446,11 +446,10 @@ class _ConnectScreenState extends State<ConnectScreen> with WidgetsBindingObserv
       await _newMachine();
       return;
     }
-    final isKey = secret.startsWith('-----BEGIN');
     await _connectSavedFlow(
       h,
-      password: isKey ? null : secret,
-      privateKeyPem: isKey ? secret : null,
+      password: secret.password,
+      privateKeyPem: secret.privateKey,
     );
   }
 
@@ -495,6 +494,9 @@ class _ConnectScreenState extends State<ConnectScreen> with WidgetsBindingObserv
 
   Future<void> _newMachine({String? editingId}) async {
     _editingIdLocal = editingId;
+    if (editingId != null && !_rememberCreds) {
+      _repo.removeSecret(editingId);
+    }
     if (editingId == null) {
       _host.clear();
       _user.clear();

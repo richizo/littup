@@ -19,9 +19,17 @@ void main() {
   test('InMemoryHostRepository secrets not logged', () async {
     final repo = InMemoryHostRepository();
     await repo.putSecret('1', 'password', 's3cret');
-    expect(await repo.getSecret('1'), 's3cret');
+    final secret = await repo.getSecret('1');
+    expect(secret.password, 's3cret');
+    expect(secret.privateKey, isNull);
+    await repo.putSecret('1', 'key', '-----BEGIN ...-----');
+    final both = await repo.getSecret('1');
+    expect(both.password, 's3cret');
+    expect(both.privateKey, isNotNull);
     await repo.removeSecret('1');
-    expect(await repo.getSecret('1'), isNull);
+    final gone = await repo.getSecret('1');
+    expect(gone.password, isNull);
+    expect(gone.privateKey, isNull);
   });
 
   test('SavedHost json roundtrip', () {
