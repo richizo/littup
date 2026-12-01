@@ -262,7 +262,7 @@ class Segmented extends StatelessWidget {
                   alignment: Alignment.center,
                   constraints: const BoxConstraints(minHeight: 44 - 8),
                   decoration: BoxDecoration(
-                    color: i == selected ? c.surfaceHigh : Colors.transparent,
+                    color: i == selected ? c.surfaceHigh : c.surface,
                     borderRadius: BorderRadius.circular(8),
                   ),
                   child: Text(

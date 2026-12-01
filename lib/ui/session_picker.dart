@@ -1,38 +1,90 @@
 import 'package:flutter/material.dart';
 
 import 'package:littup/herdr/herdr_service.dart';
+import 'package:littup/theme/littup_themes.dart';
+import 'package:littup/ui/widgets/cockpit.dart';
 
-/// Session picker: tabs = Herdr / Shell, lists running Herdr sessions.
-/// "Plain shell (Skip)" is the Moshi fallback when Herdr is absent.
+/// "Agentes": machine pill, Segmented Herdr/Shell, stat counters,
+/// LittCard per running session. Empty state shows `herdr` command.
 class SessionPicker extends StatelessWidget {
   final List<HerdrSessionInfo> sessions;
   final Future<void> Function(String? sessionName) onAttach;
   final Future<void> Function()? onShell;
+  final String hostLabel;
+  final String latency;
 
   const SessionPicker({
     super.key,
     required this.sessions,
     required this.onAttach,
     this.onShell,
+    this.hostLabel = 'desktop-home',
+    this.latency = '12ms',
   });
 
   @override
   Widget build(BuildContext context) {
+    final c = context.lc;
     return DefaultTabController(
       length: 2,
-      child: Scaffold(
-        appBar: AppBar(
-          title: const Text('Sessions'),
-          bottom: const TabBar(
-            tabs: [Tab(text: 'Herdr'), Tab(text: 'Shell')],
-          ),
-        ),
-        body: TabBarView(
-          children: [
-            _HerdrTab(sessions: sessions, onAttach: onAttach),
-            _ShellTab(onShell: onShell ?? () => onAttach(null)),
-          ],
-        ),
+      child: Builder(
+        builder: (context) {
+          final tab = DefaultTabController.of(context);
+          return Scaffold(
+            appBar: AppBar(
+              leading: const BackButton(),
+              title: Row(
+                children: [
+                  const StatusLed(state: AgentState.working),
+                  Text(hostLabel, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
+                  const SizedBox(width: 8),
+                  Text(
+                    latency,
+                    style: TextStyle(fontFamily: 'JetBrains Mono', fontSize: 10.5, color: c.textDim),
+                  ),
+                ],
+              ),
+            ),
+            body: SafeArea(
+              child: ListView(
+                padding: const EdgeInsets.all(16),
+                children: [
+                  const Text('Agentes', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700, letterSpacing: -0.66)),
+                  const SizedBox(height: 12),
+                  ListenableBuilder(
+                    listenable: tab,
+                    builder: (context, _) => Segmented(
+                      options: const ['Herdr', 'Shell'],
+                      selected: tab.index,
+                      onSelected: (i) => tab.animateTo(i),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: const [
+                      Expanded(child: StatCounter(count: 0, label: 'bloqueado', state: AgentState.blocked)),
+                      SizedBox(width: 8),
+                      Expanded(child: StatCounter(count: 0, label: 'rodando', state: AgentState.working)),
+                      SizedBox(width: 8),
+                      Expanded(child: StatCounter(count: 0, label: 'prontos', state: AgentState.done)),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  SizedBox(
+                    height: 260,
+                    child: TabBarView(
+                      controller: tab,
+                      children: [
+                        _HerdrTab(sessions: sessions, onAttach: onAttach),
+                        _ShellTab(onShell: onShell ?? () => onAttach(null)),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
       ),
     );
   }
@@ -46,27 +98,67 @@ class _HerdrTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.lc;
     if (sessions.isEmpty) {
-      return const Center(
-        child: Text(
-          'No running Herdr sessions.\nStart one with `herdr` on the host.',
-          textAlign: TextAlign.center,
+      return LittCard(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('Nenhuma sessão ativa', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
+            const SizedBox(height: 8),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(color: c.surfaceHigh, borderRadius: BorderRadius.circular(8)),
+              child: const Text(
+                'herdr',
+                style: TextStyle(fontFamily: 'JetBrains Mono', fontSize: 14, fontWeight: FontWeight.w700),
+              ),
+            ),
+            const SizedBox(height: 10),
+            SizedBox(
+              height: 44,
+              width: double.infinity,
+              child: OutlinedButton(onPressed: () {}, child: const Text('Abrir shell')),
+            ),
+          ],
         ),
       );
     }
-    return ListView.separated(
-      itemCount: sessions.length,
-      separatorBuilder: (_, __) => const Divider(height: 1),
-      itemBuilder: (context, i) {
-        final s = sessions[i];
-        return ListTile(
-          title: Text(s.name),
-          subtitle: Text(s.isDefault ? 'default' : 'named'),
-          leading: const Icon(Icons.terminal),
-          trailing: const Icon(Icons.chevron_right),
-          onTap: () => onAttach(s.isDefault ? null : s.name),
-        );
-      },
+    return Column(
+      children: [
+        for (final s in sessions)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () => onAttach(s.isDefault ? null : s.name),
+              child: LittCard(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                child: Row(
+                  children: [
+                    const StatusLed(state: AgentState.working),
+                    Expanded(
+                      child: Text(
+                        s.name,
+                        style: const TextStyle(fontFamily: 'JetBrains Mono', fontSize: 14, fontWeight: FontWeight.w700),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                      decoration: BoxDecoration(color: c.surfaceHigh, borderRadius: BorderRadius.circular(6)),
+                      child: Text('servidor ativo', style: TextStyle(fontSize: 9, color: c.textDim)),
+                    ),
+                    const SizedBox(width: 8),
+                    const Icon(Icons.chevron_right, size: 20),
+                  ],
+                ),
+              ),
+            ),
+          ),
+      ],
     );
   }
 }
@@ -77,15 +169,16 @@ class _ShellTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Center(
+    return LittCard(
       child: Column(
-        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text('Plain login shell (no Herdr).'),
+          const Text('Shell simples (sem Herdr).', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
           const SizedBox(height: 12),
-          ElevatedButton(
-            onPressed: onShell,
-            child: const Text('Open shell'),
+          SizedBox(
+            height: 44,
+            width: double.infinity,
+            child: FilledButton(onPressed: onShell, child: const Text('Abrir shell')),
           ),
         ],
       ),

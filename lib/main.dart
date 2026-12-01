@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'package:littup/herdr/herdr_service.dart';
 import 'package:littup/hooks/deep_link.dart';
@@ -50,10 +51,23 @@ class LittupApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return ValueListenableBuilder<LittupTheme>(
       valueListenable: themeNotifier,
-      builder: (context, theme, _) => MaterialApp(
-        title: 'littup',
-        theme: theme.toThemeData(),
-        home: const ConnectScreen(),
+      builder: (context, theme, _) => AnnotatedRegion<SystemUiOverlayStyle>(
+        value: SystemUiOverlayStyle(
+          statusBarColor: theme.background.withValues(alpha: 0),
+          statusBarIconBrightness: theme.brightness == Brightness.dark
+              ? Brightness.light
+              : Brightness.dark,
+          systemNavigationBarColor: theme.background.withValues(alpha: 0),
+          systemNavigationBarIconBrightness: theme.brightness == Brightness.dark
+              ? Brightness.light
+              : Brightness.dark,
+          systemNavigationBarContrastEnforced: false,
+        ),
+        child: MaterialApp(
+          title: 'littup',
+          theme: theme.toThemeData(),
+          home: const ConnectScreen(),
+        ),
       ),
     );
   }
