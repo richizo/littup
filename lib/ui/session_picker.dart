@@ -28,8 +28,6 @@ class SessionPicker extends StatefulWidget {
     this.probeState = AgentState.online,
   });
 
-  int _count(HerdrAgentState s) => workspaces.where((w) => w.state == s).length;
-
   @override
   State<SessionPicker> createState() => _SessionPickerState();
 }
