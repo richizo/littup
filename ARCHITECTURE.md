@@ -98,3 +98,42 @@ FCM push (later: use webhook → local notification instead).
   Android cmdline-tools + platform-tools + platform + build-tools.
 - `flutter create . --platforms=android` generates `android/` locally;
   it is not committed as source until it builds.
+
+## Herdr workspace/agent state (investigation, 2026-11-30)
+
+Evidence collected on the host (Herdr 0.9.5, `herdr` CLI):
+
+Commands (exact):
+
+```
+herdr --help
+herdr session list --json
+herdr workspace list
+herdr tab list
+herdr agent list
+herdr api snapshot
+```
+
+Real sessions output (`herdr session list --json`):
+
+```json
+{"sessions":[{"default":true,"name":"default","running":true,"session_dir":"/home/richizo/.config/herdr","socket_path":"/home/richizo/.config/herdr/herdr.sock"}]}
+```
+
+Real workspace output (`herdr workspace list` — JSON on stdout):
+
+```json
+{"id":"cli:workspace:list","result":{"type":"workspace_list","workspaces":[
+{"active_tab_id":"wD:t1","agent_status":"working","focused":true,"label":"littup","number":5,"pane_count":1,"tab_count":1,"workspace_id":"wD"},
+{"active_tab_id":"wF:t1","agent_status":"idle","focused":false,"label":"planisa-workflow-sdd","number":1,"pane_count":1,"tab_count":1,"workspace_id":"wF"}
+]}}
+```
+
+`herdr tab list` and `herdr agent list` expose the same per-pane state.
+`herdr api snapshot` returns agents + tabs + workspaces in one payload.
+Agents states (docs/herdr.dev/agents.mdx): `idle`, `working`, `blocked`.
+`idle` maps to timer "done" in the UI; `unknown` covers anything else.
+
+Result: case C.2 — real data exists via the socket API
+(`herdr workspace list` over SSH exec, no shell interpolation needed).
+`listWorkspaces()` parses `result.workspaces[]` (blocked first).

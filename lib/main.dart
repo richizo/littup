@@ -34,11 +34,23 @@ Future<void> persistTheme(String slug) async {
   } catch (_) {}
 }
 
+void _onDeepLink(Uri uri) {
+  // Deep links never auto-open a session or use credentials alone;
+  // the user must confirm in-app. Handler is a no-op anchor for now:
+  // navigation to a workspace happens via the session attach flow.
+  try {
+    deepLinkToCommand(uri, const []);
+  } catch (_) {}
+}
+
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
   runApp(const LittupApp());
   // Background init; failures must never block the first frame.
   Future.microtask(() async {
+    try {
+      await LittupLinks(onLink: _onDeepLink).init();
+    } catch (_) {}
     try {
       await initNotifications();
     } catch (_) {}
@@ -224,6 +236,7 @@ class _ConnectScreenState extends State<ConnectScreen> with WidgetsBindingObserv
       final activeConn = result.connection;
       final prefix = result.prefix;
       final sessions = result.sessions;
+      final workspaces = await HerdrClient(result.connection).listWorkspaces('default').catchError((_) => <HerdrWorkspaceInfo>[]);
       // Save only after first successful connection.
       final saved = connector.toSavedHost(
         id: _editingId ?? newHostId(),
@@ -253,6 +266,7 @@ class _ConnectScreenState extends State<ConnectScreen> with WidgetsBindingObserv
         MaterialPageRoute<void>(
           builder: (_) => SessionPicker(
             sessions: sessions,
+            workspaces: workspaces,
             onAttach: (name) async {
               final cmd = HerdrClient.buildAttachCommand(name, sessions);
               await Navigator.of(context).push(
