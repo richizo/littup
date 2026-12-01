@@ -3,15 +3,27 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:littup/ui/terminal_screen.dart';
 
 void main() {
-  test('ctrl sticky transforms single letter to control byte', () {
-    expect(ctrlByteFor('c'), 0x03);
-    expect(ctrlByteFor('a'), 0x01);
-    expect(ctrlByteFor('z'), 0x1A);
+  test('applyCtrl armed once sends control and disarms', () {
+    final r = applyCtrl('c', armed: true, locked: false);
+    expect(r.bytes, [0x03]);
+    expect(r.armed, isFalse);
   });
 
-  test('ctrl sticky ignores non-letters', () {
-    expect(ctrlByteFor('1'), isNull);
-    expect(ctrlByteFor(''), isNull);
-    expect(ctrlByteFor('ab'), isNull);
+  test('applyCtrl locked stays locked', () {
+    final r = applyCtrl('c', armed: false, locked: true);
+    expect(r.bytes, [0x03]);
+    expect(r.armed, isFalse);
+  });
+
+  test('applyCtrl locked with unknown state stays locked', () {
+    final r = applyCtrl('c', armed: true, locked: true);
+    expect(r.bytes, [0x03]);
+  });
+
+  test('applyCtrl non-letter disarms once but not locked', () {
+    final once = applyCtrl('1', armed: true, locked: false);
+    expect(once.armed, isFalse);
+    final locked = applyCtrl('1', armed: false, locked: true);
+    expect(locked.armed, isFalse);
   });
 }

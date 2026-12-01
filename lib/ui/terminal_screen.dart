@@ -52,6 +52,28 @@ int? ctrlByteFor(String data) {
   return code & 0x1F;
 }
 
+class CtrlResult {
+  final List<int> bytes;
+  final bool armed;
+  const CtrlResult(this.bytes, this.armed);
+}
+
+CtrlResult applyCtrl(String data, {required bool armed, required bool locked}) {
+  final byte = ctrlByteFor(data);
+  if (byte != null) {
+    if (armed && !locked) {
+      return CtrlResult([byte], false);
+    }
+    if (locked) {
+      return CtrlResult([byte], true);
+    }
+  }
+  if (armed && !locked) {
+    return CtrlResult(utf8.encode(data), false);
+  }
+  return CtrlResult(utf8.encode(data), armed);
+}
+
 class TerminalBridge {
   final void Function(List<int> bytes) write;
   final void Function(int width, int height)? resize;
@@ -61,9 +83,6 @@ class TerminalBridge {
 }
 
 class _TerminalScreenState extends State<TerminalScreen> {
-  static bool ctrlTransform(String data, bool armed) => armed && ctrlByteFor(data) != null;
-
-  int ctrlByte(String data) => ctrlByteFor(data)!;
   late final Terminal _terminal =
       Terminal(maxLines: TerminalConfig().scrollback);
   TerminalBridge? _bridge;
@@ -81,14 +100,10 @@ class _TerminalScreenState extends State<TerminalScreen> {
   void initState() {
     super.initState();
     _terminal.onOutput = (String data) {
-      if (ctrlTransform(data, _ctrlArmed && !_ctrlLocked)) {
-        _bridge?.write([ctrlByte(data)]);
-        setState(() => _ctrlArmed = false);
-      } else {
-        _bridge?.write(utf8.encode(data));
-        if (_ctrlArmed && !_ctrlLocked) {
-          setState(() => _ctrlArmed = false);
-        }
+      final result = applyCtrl(data, armed: _ctrlArmed, locked: _ctrlLocked);
+      _bridge?.write(result.bytes);
+      if (result.armed != _ctrlArmed) {
+        setState(() => _ctrlArmed = result.armed);
       }
     };
     _terminal.onResize = (int w, int h, int pw, int ph) {
@@ -301,24 +316,16 @@ class _TerminalScreenState extends State<TerminalScreen> {
                       behavior: HitTestBehavior.opaque,
                       onScaleStart: (_) => _baseScale = _scale,
                       onScaleUpdate: (d) {
-                        if (d.scale != 1.0) {
+                        if (d.pointerCount >= 2) {
                           setState(() => _scale = (_baseScale * d.scale).clamp(0.6, 2.5));
-                        } else {
-                          final dx = d.focalPointDelta.dx;
-                          final dy = d.focalPointDelta.dy;
-                          if (dx.abs() > 40) {
-                            if (dx < 0) {
-                              _chord([0x6E]);
-                            } else {
-                              _chord([0x70]);
-                            }
-                          } else if (dy.abs() > 40) {
-                            if (dy < 0) {
-                              _chord([0x6A]);
-                            } else {
-                              _chord([0x6B]);
-                            }
-                          }
+                        }
+                      },
+                      onScaleEnd: (d) {
+                        final v = d.velocity.pixelsPerSecond;
+                        if (v.dx.abs() > v.dy.abs() && v.dx.abs() > 200) {
+                          _chord(v.dx < 0 ? [0x6E] : [0x70]);
+                        } else if (v.dy.abs() > 200) {
+                          _chord(v.dy < 0 ? [0x6A] : [0x6B]);
                         }
                       },
                       child: Row(
