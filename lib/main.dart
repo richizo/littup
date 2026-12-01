@@ -70,7 +70,13 @@ void main() {
 class LittupApp extends StatelessWidget {
   final dynamic notifications;
   final HostRepository? repository;
-  const LittupApp({super.key, this.notifications, this.repository});
+  final HostConnector Function(HostKeyMismatchHandler)? connectorFactory;
+  const LittupApp({
+    super.key,
+    this.notifications,
+    this.repository,
+    this.connectorFactory,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -91,7 +97,10 @@ class LittupApp extends StatelessWidget {
         child: MaterialApp(
           title: 'littup',
           theme: theme.toThemeData(),
-          home: ConnectScreen(repository: repository),
+          home: ConnectScreen(
+            repository: repository,
+            connectorFactory: connectorFactory,
+          ),
         ),
       ),
     );
@@ -100,7 +109,8 @@ class LittupApp extends StatelessWidget {
 
 class ConnectScreen extends StatefulWidget {
   final HostRepository? repository;
-  const ConnectScreen({super.key, this.repository});
+  final HostConnector Function(HostKeyMismatchHandler)? connectorFactory;
+  const ConnectScreen({super.key, this.repository, this.connectorFactory});
 
   @override
   State<ConnectScreen> createState() => _ConnectScreenState();
@@ -137,24 +147,14 @@ Future<TerminalBridge> _openPty(
 }
 
 class _ConnectScreenState extends State<ConnectScreen> with WidgetsBindingObserver {
-  final _form = GlobalKey<FormState>();
-  final _host = TextEditingController();
-  final _port = TextEditingController(text: '22');
-  final _user = TextEditingController();
-  final _password = TextEditingController();
-  final _keyPem = TextEditingController();
   bool _busy = false;
+  bool _openingHost = false;
   String? _error;
   late final HostRepository _repo = widget.repository ?? SecureHostRepository();
   final ValueNotifier<List<SavedHost>> _hostsNotifier = ValueNotifier([]);
   final ProbeController _probes = ProbeController();
   Timer? _probeTimer;
   HookService? _activeHook;
-  bool _rememberCreds = false;
-  String? _editingIdLocal;
-  bool _sheetOpen = false;
-  bool _explicitRememberChanged = false;
-
 
   @override
   void initState() {
@@ -199,144 +199,96 @@ class _ConnectScreenState extends State<ConnectScreen> with WidgetsBindingObserv
     WidgetsBinding.instance.removeObserver(this);
     _probes.dispose();
     _hostsNotifier.dispose();
-    _host.dispose();
-    _port.dispose();
-    _user.dispose();
-    _password.dispose();
-    _keyPem.dispose();
     super.dispose();
   }
 
-  Future<void> _submitForm() async {
-    final formState = _form.currentState;
-    if (formState == null || !formState.validate()) return;
-    final hostname = _host.text.trim();
-    final port = int.tryParse(_port.text.trim());
-    final username = _user.text.trim();
-    if (port == null) return;
-    await _connectWith(
-      editingId: _editingIdLocal,
-      hostname: hostname,
-      port: port,
-      username: username,
-      password: _password.text.isEmpty ? null : _password.text,
-      privateKeyPem: _keyPem.text.isEmpty ? null : _keyPem.text,
-    );
-  }
-
-  Future<void> _connectSavedFlow(SavedHost h, {String? password, String? privateKeyPem}) async {
-    await _connectWith(
-      hostname: h.hostname,
-      port: h.port,
-      username: h.username,
-      password: password,
-      privateKeyPem: privateKeyPem,
-      editingId: h.id,
-    );
-  }
-
   Future<void> _connectWith({
-    required String hostname,
-    required int port,
-    required String username,
-    String? password,
-    String? privateKeyPem,
-    String? editingId,
+    required SshHost host,
+    required HostSecret secret,
+    SavedHost? existing,
+    bool? remember,
+    VoidCallback? onConnected,
   }) async {
+    if (_busy) return;
     setState(() {
       _busy = true;
       _error = null;
     });
+    final SshHost(:hostname, :port, :username) = host;
     SshConnection? conn;
     try {
-      final connector = HostConnector(
-        onMismatch: (presented, pinned) async {
-          if (mounted) {
-            final store = SecureHostKeyStore();
-            final base = '$hostname:$port';
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                content: Text(
-                  'Host key changed!\nPinned: $pinned\nPresented: $presented',
-                ),
-                duration: const Duration(seconds: 10),
-                action: SnackBarAction(
-                  label: 'Trust new key',
-                  onPressed: () {
-                    for (final t in [
-                      'ssh-rsa',
-                      'ssh-ed25519',
-                      'ecdsa-sha2-nistp256',
-                      'ecdsa-sha2-nistp384',
-                      'ecdsa-sha2-nistp521',
-                    ]) {
-                      store.remove('$base ($t)');
-                    }
-                  },
-                ),
+      Future<bool> onMismatch(String presented, String pinned) async {
+        if (mounted) {
+          final store = SecureHostKeyStore();
+          final base = '$hostname:$port';
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                'Host key changed!\nPinned: $pinned\nPresented: $presented',
               ),
-            );
-          }
-          return false;
-        },
-      );
+              duration: const Duration(seconds: 10),
+              action: SnackBarAction(
+                label: 'Trust new key',
+                onPressed: () {
+                  for (final t in [
+                    'ssh-rsa',
+                    'ssh-ed25519',
+                    'ecdsa-sha2-nistp256',
+                    'ecdsa-sha2-nistp384',
+                    'ecdsa-sha2-nistp521',
+                  ]) {
+                    store.remove('$base ($t)');
+                  }
+                },
+              ),
+            ),
+          );
+        }
+        return false;
+      }
+
+      final connector =
+          widget.connectorFactory?.call(onMismatch) ??
+          HostConnector(onMismatch: onMismatch);
       final result = await connector.connect(
         hostname: hostname,
         port: port,
         username: username,
-        password: password,
-        privateKeyPem: privateKeyPem,
+        password: secret.password,
+        privateKeyPem: secret.privateKey,
       );
       conn = result.connection;
       final activeConn = result.connection;
       final prefix = result.prefix;
       final sessions = result.sessions;
-      final workspaces = await HerdrClient(result.connection).listWorkspaces().catchError((_) => <HerdrWorkspaceInfo>[]);
-      workspacesNotifier.value = workspaces;
-      // Save only after first successful connection.
-      SavedHost? existing;
-      if (editingId != null) {
-        for (final h in _hostsNotifier.value) {
-          if (h.id == editingId) {
-            existing = h;
-          }
-        }
-      }
+      final herdr = HerdrClient(activeConn);
+      final workspaces = await herdr.listWorkspaces().catchError(
+        (_) => <HerdrWorkspaceInfo>[],
+      );
       final saved = connector.toSavedHost(
-        id: editingId ?? newHostId(),
+        id: existing?.id ?? newHostId(),
         name: existing?.name ?? hostname,
         hostname: hostname,
         port: port,
         username: username,
       );
       await _repo.upsert(saved);
-      if (_rememberCreds) {
-        if (_password.text.isNotEmpty) {
-          await _repo.putSecret(saved.id, 'password', _password.text);
+      if (remember == true) {
+        if (secret.password case final password?) {
+          await _repo.putSecret(saved.id, 'password', password);
         }
-        if (_keyPem.text.isNotEmpty) {
-          await _repo.putSecret(saved.id, 'key', _keyPem.text);
+        if (secret.privateKey case final key?) {
+          await _repo.putSecret(saved.id, 'key', key);
         }
-      }
-      // Removal only happens when the user explicitly toggled the switch
-      // during this edit sheet flow; not from stale state.
-      if (editingId != null && !_rememberCreds && _explicitRememberChanged) {
+      } else if (remember == false && existing != null) {
         await _repo.removeSecret(saved.id);
-        _explicitRememberChanged = false;
       }
-      await _refreshHosts();
-      if (_sheetOpen && mounted) {
-        Navigator.of(context).pop(null);
-      }
-      _editingIdLocal = null;
-      _sheetOpen = false;
-      if (!mounted) {
-        await conn.close();
-        return;
-      }
-      _activeHook?.stop();
+      unawaited(_refreshHosts());
+      if (!mounted) return;
+      onConnected?.call();
+      workspacesNotifier.value = workspaces;
       final hookService = HookService(
-        herdr: HerdrClient(activeConn),
+        herdr: herdr,
         sink: workspacesNotifier,
         notify: (id, title, body) async {
           final plugin = globalNotifications;
@@ -345,8 +297,10 @@ class _ConnectScreenState extends State<ConnectScreen> with WidgetsBindingObserv
           }
         },
       );
-      hookService.start();
       _activeHook = hookService;
+      if (WidgetsBinding.instance.lifecycleState != AppLifecycleState.paused) {
+        hookService.start();
+      }
       await Navigator.of(context).push(
         MaterialPageRoute<void>(
           builder: (_) => SessionPicker(
@@ -397,12 +351,16 @@ class _ConnectScreenState extends State<ConnectScreen> with WidgetsBindingObserv
           ),
         ),
       );
-      _activeHook?.stop();
-      _activeHook = null;
     } catch (e) {
       if (mounted) setState(() => _error = '$e');
     } finally {
-      if (mounted) setState(() => _busy = false);
+      _activeHook?.stop();
+      _activeHook = null;
+      try {
+        await conn?.close();
+      } finally {
+        if (mounted) setState(() => _busy = false);
+      }
     }
   }
 
@@ -464,39 +422,42 @@ class _ConnectScreenState extends State<ConnectScreen> with WidgetsBindingObserv
 
 
   Future<void> _connectSaved(SavedHost h) async {
-    final secret = await _repo.getSecret(h.id);
-    if (secret.password == null && secret.privateKey == null) {
-      _password.clear();
-      _keyPem.clear();
-      _host.text = h.hostname;
-      _user.text = h.username;
-      _port.text = h.port.toString();
-      _rememberCreds = false;
-      _explicitRememberChanged = false;
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Credencial não salva. Digite senha ou chave.')),
-        );
-      }
-      await _newMachine(editingId: h.id);
-      return;
-    }
-    await _connectSavedFlow(
-      h,
-      password: secret.password,
-      privateKeyPem: secret.privateKey,
-    );
+    await _openSavedHost(h, edit: false);
   }
 
-  void _editHost(SavedHost h) {
-    _host.text = h.hostname;
-    _user.text = h.username;
-    _port.text = h.port.toString();
-    _editingIdLocal = h.id;
-    _password.clear();
-    _keyPem.clear();
-    _rememberCreds = false;
-    _newMachine(editingId: h.id);
+  Future<void> _editHost(SavedHost h) => _openSavedHost(h, edit: true);
+
+  Future<void> _openSavedHost(SavedHost h, {required bool edit}) async {
+    if (_busy || _openingHost) return;
+    _openingHost = true;
+    HostSecret secret;
+    try {
+      secret = await _repo.getSecret(h.id);
+    } catch (e) {
+      if (mounted) setState(() => _error = '$e');
+      return;
+    } finally {
+      _openingHost = false;
+    }
+    if (!mounted) return;
+    final hasSecret =
+        secret.password?.isNotEmpty == true || secret.privateKey?.isNotEmpty == true;
+    if (edit || !hasSecret) {
+      if (!edit) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Credencial não salva. Digite senha ou chave.'),
+          ),
+        );
+      }
+      await _newMachine(existing: h, secret: secret);
+      return;
+    }
+    await _connectWith(
+      host: SshHost(hostname: h.hostname, port: h.port, username: h.username),
+      secret: secret,
+      existing: h,
+    );
   }
 
   Future<void> _duplicateHost(SavedHost h) async {
@@ -527,52 +488,31 @@ class _ConnectScreenState extends State<ConnectScreen> with WidgetsBindingObserv
     await _refreshHosts();
   }
 
-  Future<void> _newMachine({String? editingId}) async {
-    _sheetOpen = true;
-    _editingIdLocal = editingId;
-    if (editingId == null) {
-      _host.clear();
-      _user.clear();
-      _port.text = '22';
-      _password.clear();
-      _keyPem.clear();
-      _rememberCreds = false;
-      _explicitRememberChanged = false;
-    }
-    setState(() {});
+  Future<void> _newMachine({
+    SavedHost? existing,
+    HostSecret secret = const HostSecret(),
+  }) async {
+    if (_busy || _openingHost) return;
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
-      builder: (context) => Padding(
-        padding: EdgeInsets.only(
-          left: 16,
-          right: 16,
-          bottom: MediaQuery.of(context).viewInsets.bottom + 16,
-        ),
-        child: StatefulBuilder(
-          // ignore: unused_element_parameter
-          key: ValueKey(_editingIdLocal),
-          builder: (context, setSheetState) => _MachineForm(
-            formKey: _form,
-            onConnect: _submitForm,
-            host: _host,
-            user: _user,
-            port: _port,
-            password: _password,
-            keyPem: _keyPem,
-            busy: _busy,
-            remember: _rememberCreds,
-            onRememberChanged: (v) {
-              _rememberCreds = v;
-              _explicitRememberChanged = true;
-              setSheetState(() {});
-            },
-          ),
+      builder: (context) => _MachineForm(
+        existing: existing,
+        secret: secret,
+        onConnect: (host, credentials, remember) => _connectWith(
+          host: host,
+          secret: credentials,
+          existing: existing,
+          remember: remember,
+          onConnected: () {
+            if (context.mounted && ModalRoute.of(context)?.isCurrent == true) {
+              Navigator.of(context).pop();
+            }
+          },
         ),
       ),
     );
-    _sheetOpen = false;
   }
 
   @override
@@ -816,104 +756,188 @@ class _ErrorCard extends StatelessWidget {
   }
 }
 
-class _MachineForm extends StatelessWidget {
-  final VoidCallback onConnect;
-  final TextEditingController host;
-  final TextEditingController user;
-  final TextEditingController port;
-  final TextEditingController password;
-  final TextEditingController keyPem;
-  final bool busy;
-  final bool remember;
-  final ValueChanged<bool> onRememberChanged;
-  final GlobalKey<FormState>? formKey;
-
-  static void _noop(bool _) {}
+class _MachineForm extends StatefulWidget {
+  final SavedHost? existing;
+  final HostSecret secret;
+  final Future<void> Function(SshHost host, HostSecret secret, bool? remember)
+  onConnect;
 
   const _MachineForm({
+    required this.existing,
+    required this.secret,
     required this.onConnect,
-    required this.host,
-    required this.user,
-    required this.port,
-    required this.password,
-    required this.keyPem,
-    required this.busy,
-    this.remember = false,
-    this.onRememberChanged = _noop,
-    this.formKey,
   });
+
+  @override
+  State<_MachineForm> createState() => _MachineFormState();
+}
+
+class _MachineFormState extends State<_MachineForm> {
+  final _form = GlobalKey<FormState>();
+  late final host = TextEditingController(text: widget.existing?.hostname);
+  late final user = TextEditingController(text: widget.existing?.username);
+  late final port = TextEditingController(
+    text: '${widget.existing?.port ?? 22}',
+  );
+  late final password = TextEditingController(text: widget.secret.password);
+  late final keyPem = TextEditingController(text: widget.secret.privateKey);
+  late final bool _initialRemember;
+  late bool _remember = _initialRemember;
+  bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _initialRemember =
+        widget.secret.password?.isNotEmpty == true ||
+        widget.secret.privateKey?.isNotEmpty == true;
+  }
+
+  @override
+  void dispose() {
+    host.dispose();
+    user.dispose();
+    port.dispose();
+    password.dispose();
+    keyPem.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    if (_busy || !_form.currentState!.validate()) return;
+    setState(() => _busy = true);
+    try {
+      await widget.onConnect(
+        SshHost(
+          hostname: host.text.trim(),
+          port: int.parse(port.text.trim()),
+          username: user.text.trim(),
+        ),
+        HostSecret(
+          password: password.text.isEmpty ? null : password.text,
+          privateKey: keyPem.text.isEmpty ? null : keyPem.text,
+        ),
+        _remember ? true : (_initialRemember ? false : null),
+      );
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final c = context.lc;
-    return Form(
-      key: formKey,
-      child: Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const Text('Nova máquina', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700, letterSpacing: -0.66)),
-        const SizedBox(height: 4),
-        Text('SSH ou Tailscale host', style: TextStyle(fontSize: 12, color: c.textDim)),
-        const SizedBox(height: 16),
-        TextFormField(
-          controller: host,
-          decoration: const InputDecoration(labelText: 'Host (IP, tailnet IP or MagicDNS)'),
-          validator: (v) => (v == null || v.trim().isEmpty) ? 'Required' : null,
-        ),
-        const SizedBox(height: 12),
-        Row(
+    return SingleChildScrollView(
+      padding: EdgeInsets.fromLTRB(
+        16,
+        0,
+        16,
+        MediaQuery.of(context).viewInsets.bottom + 16,
+      ),
+      child: Form(
+        key: _form,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Expanded(
-              child: TextFormField(
-                controller: user,
-                decoration: const InputDecoration(labelText: 'User'),
-                validator: (v) => (v == null || v.trim().isEmpty) ? 'Required' : null,
+            Text(
+              widget.existing == null ? 'Nova máquina' : 'Editar máquina',
+              style: const TextStyle(
+                fontSize: 22,
+                fontWeight: FontWeight.w700,
+                letterSpacing: -0.66,
               ),
             ),
-            const SizedBox(width: 12),
+            const SizedBox(height: 4),
+            Text(
+              'SSH ou Tailscale host',
+              style: TextStyle(fontSize: 12, color: c.textDim),
+            ),
+            const SizedBox(height: 16),
+            TextFormField(
+              controller: host,
+              decoration: const InputDecoration(
+                labelText: 'Host (IP, tailnet IP or MagicDNS)',
+              ),
+              validator: (v) =>
+                  (v == null || v.trim().isEmpty) ? 'Required' : null,
+            ),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Expanded(
+                  child: TextFormField(
+                    controller: user,
+                    decoration: const InputDecoration(labelText: 'User'),
+                    validator: (v) =>
+                        (v == null || v.trim().isEmpty) ? 'Required' : null,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                SizedBox(
+                  width: 90,
+                  child: TextFormField(
+                    controller: port,
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(labelText: 'Port'),
+                    validator: (v) {
+                      final n = int.tryParse((v ?? '').trim());
+                      return (n == null || n < 1 || n > 65535)
+                          ? '1-65535'
+                          : null;
+                    },
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            TextFormField(
+              controller: password,
+              obscureText: true,
+              decoration: const InputDecoration(
+                labelText: 'Password (leave empty for key auth)',
+              ),
+            ),
+            const SizedBox(height: 12),
+            TextFormField(
+              controller: keyPem,
+              maxLines: 5,
+              style: const TextStyle(
+                fontFamily: 'JetBrains Mono',
+                fontSize: 12,
+              ),
+              decoration: const InputDecoration(
+                labelText: 'Private key PEM (optional)',
+                alignLabelWithHint: true,
+              ),
+            ),
+            SwitchListTile(
+              title: const Text(
+                'Lembrar credenciais neste aparelho',
+                style: TextStyle(fontSize: 12),
+              ),
+              value: _remember,
+              onChanged: _busy
+                  ? null
+                  : (value) => setState(() => _remember = value),
+            ),
+            const SizedBox(height: 8),
             SizedBox(
-              width: 90,
-              child: TextFormField(
-                controller: port,
-                keyboardType: TextInputType.number,
-                decoration: const InputDecoration(labelText: 'Port'),
-                validator: (v) {
-                  final n = int.tryParse((v ?? '').trim());
-                  return (n == null || n < 1 || n > 65535) ? '1-65535' : null;
-                },
+              height: 44,
+              width: double.infinity,
+              child: FilledButton(
+                onPressed: _busy ? null : _submit,
+                child: _busy
+                    ? const SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(),
+                      )
+                    : const Text('Conectar'),
               ),
             ),
           ],
         ),
-        const SizedBox(height: 12),
-        TextFormField(
-          controller: password,
-          obscureText: true,
-          decoration: const InputDecoration(labelText: 'Password (leave empty for key auth)'),
-        ),
-        const SizedBox(height: 12),
-        TextFormField(
-          controller: keyPem,
-          maxLines: 5,
-          style: const TextStyle(fontFamily: 'JetBrains Mono', fontSize: 12),
-          decoration: const InputDecoration(labelText: 'Private key PEM (optional)', alignLabelWithHint: true),
-        ),
-        SwitchListTile(
-          title: const Text('Lembrar credenciais neste aparelho', style: TextStyle(fontSize: 12)),
-          value: remember,
-          onChanged: onRememberChanged,
-        ),
-        const SizedBox(height: 8),
-        SizedBox(
-          height: 44,
-          width: double.infinity,
-          child: FilledButton(
-            onPressed: busy ? null : onConnect,
-            child: busy ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator()) : const Text('Conectar'),
-          ),
-        ),
-      ],
       ),
     );
   }

@@ -60,6 +60,7 @@ class ProbeController {
       notifier.value = const ProbeState(ProbeStatus.checking);
     }
     final latency = await probeTcp(h.hostname, h.port);
+    if (states[h.id] != notifier) return;
     if (latency == null) {
       notifier.value = const ProbeState(ProbeStatus.offline);
     } else {

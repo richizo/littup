@@ -20,63 +20,6 @@ String deepLinkToCommand(Uri uri, List<HerdrSessionInfo> allowed) {
   return HerdrClient.buildAttachCommand(session, allowed);
 }
 
-/// Foreground hook polling: while connected, poll
-/// `herdr session list --json` every [interval] and notify when the
-/// running set changes. Background push is post-MVP (no relay/FCM).
-class HookPoll {
-  final HerdrClient herdr;
-  final Future<void> Function(String workspaceId, String title, String body) notify;
-  final Duration interval;
-
-  HookPoll({
-    required this.herdr,
-    required this.notify,
-    this.interval = const Duration(seconds: 15),
-  });
-
-  Set<String> _last = {};
-  List<HerdrWorkspaceInfo> _latest = [];
-
-  List<HerdrWorkspaceInfo> get latest => _latest;
-  final Map<String, HerdrAgentState> _lastState = {};
-
-  Future<void> pollOnce() async {
-    final sessions = await herdr.listRunning();
-    final current = sessions.map((s) => s.name).toSet();
-    final changed = !_setEquals(current, _last);
-    _last = current;
-    if (changed && current.isNotEmpty) {
-      await notify(
-        'sessions',
-        'Herdr sessions changed',
-        'Running: ${current.join(", ")}',
-      );
-    }
-  }
-
-  /// Polls workspaces and notifies when an agent enters `blocked`.
-  /// Fires once per transition (no repeat while state stays blocked).
-  Future<List<HerdrWorkspaceInfo>> pollWorkspacesOnce() async {
-    final workspaces = await herdr.listWorkspaces();
-    _latest = workspaces;
-    for (final w in workspaces) {
-      final prev = _lastState[w.id];
-      _lastState[w.id] = w.state;
-      if (w.state == HerdrAgentState.blocked && prev != HerdrAgentState.blocked) {
-        await notify(
-          w.id,
-          'Blocked agent',
-          '${w.name} pede sua atenção',
-        );
-      }
-    }
-    return _latest;
-  }
-
-  static bool _setEquals(Set<String> a, Set<String> b) =>
-      a.length == b.length && a.containsAll(b);
-}
-
 Future<FlutterLocalNotificationsPlugin> initNotifications() async {
   final plugin = FlutterLocalNotificationsPlugin();
   const settings = AndroidInitializationSettings('@mipmap/ic_launcher');

@@ -1,74 +1,280 @@
+import 'dart:io';
+
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:littup/herdr/herdr_service.dart';
+import 'package:littup/hosts/host_connector.dart';
 import 'package:littup/hosts/host_repository.dart';
 import 'package:littup/hosts/saved_host.dart';
+import 'package:littup/main.dart';
+import 'package:littup/ssh/ssh_connection.dart';
+import 'package:littup/ui/session_picker.dart';
 
-String idA = 'a';
-String idB = 'b';
+const savedHost = SavedHost(
+  id: 'a',
+  name: 'Minha máquina (cópia)',
+  hostname: '127.0.0.1',
+  port: 22,
+  username: 'user',
+);
+
+final class _OfflineProbes extends IOOverrides {
+  @override
+  Future<Socket> socketConnect(
+    dynamic host,
+    int port, {
+    Object? sourceAddress,
+    int sourcePort = 0,
+    Duration? timeout,
+  }) async =>
+      throw const SocketException('No network in widget tests');
+}
+
+class _SshConnection implements SshConnection {
+  var workspaceQueries = 0;
+  var closed = false;
+
+  @override
+  Future<String> execute(String command) async {
+    expect(command, 'herdr workspace list');
+    expect(closed, isFalse);
+    workspaceQueries++;
+    return '{"workspaces":[]}';
+  }
+
+  @override
+  Future<void> close() async => closed = true;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _Connector extends HostConnector {
+  final connections = <_SshConnection>[];
+  final credentials = <HostSecret>[];
+  bool rejectConnection = false;
+
+  @override
+  Future<ConnectResult> connect({
+    required String hostname,
+    required int port,
+    required String username,
+    String? password,
+    String? privateKeyPem,
+    HostKeyStore? hostKeyStore,
+  }) async {
+    credentials.add(HostSecret(password: password, privateKey: privateKeyPem));
+    if (rejectConnection) throw StateError('SSH unavailable');
+    final connection = _SshConnection();
+    connections.add(connection);
+    return ConnectResult(
+      connection: connection,
+      prefix: const HerdrPrefix(),
+      sessions: const [],
+    );
+  }
+}
+
+Finder field(String label) => find.widgetWithText(TextFormField, label);
+
+// Status LEDs pulse continuously, so advance the route animation by duration.
+Future<void> advanceRoute(WidgetTester tester) async {
+  await tester.pump();
+  await tester.pump(const Duration(seconds: 1));
+  await tester.pump();
+}
+
+Future<void> editHost(WidgetTester tester) async {
+  await tester.tap(find.byType(PopupMenuButton<String>));
+  await advanceRoute(tester);
+  await tester.tap(find.text('Editar'));
+  await advanceRoute(tester);
+}
+
+Future<void> tapVisible(WidgetTester tester, Finder finder) async {
+  await tester.ensureVisible(finder);
+  await tester.tap(finder);
+  await advanceRoute(tester);
+}
+
+Future<void> submit(WidgetTester tester) async {
+  FocusManager.instance.primaryFocus?.unfocus();
+  await advanceRoute(tester);
+  await tapVisible(tester, find.text('Conectar'));
+  expect(find.byType(SessionPicker), findsOneWidget);
+}
+
+Future<void> returnToHosts(WidgetTester tester) async {
+  Navigator.of(tester.element(find.byType(SessionPicker))).pop();
+  await advanceRoute(tester);
+  expect(find.byType(ConnectScreen), findsOneWidget);
+}
 
 void main() {
-  group('saved/edit flows', () {
-    test('editing an existing host preserves id and name', () async {
-      final repo = InMemoryHostRepository();
-      await repo.upsert(
-        const SavedHost(
-          id: 'a',
-          name: 'desktop-home (cópia)',
-          hostname: '10.0.0.1',
-          port: 22,
-          username: 'u',
-        ),
-      );
+  late InMemoryHostRepository repo;
+  late _Connector connector;
 
-      // Edit: same id, new port.
-      await repo.upsert(
-        const SavedHost(
-          id: 'a',
-          name: 'desktop-home (cópia)',
-          hostname: '10.0.0.1',
-          port: 2222,
-          username: 'u',
-        ),
-      );
+  setUp(() async {
+    IOOverrides.global = _OfflineProbes();
+    repo = InMemoryHostRepository();
+    connector = _Connector();
+    await repo.upsert(savedHost);
+  });
 
-      final list = await repo.list();
-      expect(list.length, 1);
-      expect(list.first.name, 'desktop-home (cópia)');
-      expect(list.first.port, 2222);
-    });
+  tearDown(() => IOOverrides.global = null);
 
-    test('editing then creating yields two distinct hosts', () async {
-      final repo = InMemoryHostRepository();
-      await repo.upsert(
-        const SavedHost(id: 'a', name: 'A', hostname: 'h1', port: 22, username: 'u'),
-      );
-      await repo.upsert(
-        const SavedHost(id: 'b', name: 'B', hostname: 'h2', port: 22, username: 'u'),
-      );
+  Future<void> launch(WidgetTester tester, {bool remember = true}) async {
+    if (remember) {
+      await repo.putSecret(savedHost.id, 'password', 'test-password');
+      await repo.putSecret(savedHost.id, 'key', 'test-key');
+    }
+    tester.view.physicalSize = const Size(800, 1200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      LittupApp(repository: repo, connectorFactory: (_) => connector),
+    );
+    await advanceRoute(tester);
+  }
 
-      final list = await repo.list();
-      expect(list.length, 2);
-      expect(list.map((h) => h.id), containsAll(['a', 'b']));
-    });
+  testWidgets('saved host reconnects twice and returns to the same screen', (
+    tester,
+  ) async {
+    await launch(tester);
+    final screen = tester.element(find.byType(ConnectScreen));
+    for (var attempt = 0; attempt < 2; attempt++) {
+      await tapVisible(tester, find.text(savedHost.name));
+      expect(find.byType(SessionPicker), findsOneWidget);
+      expect(connector.credentials.last.password, 'test-password');
+      expect(connector.credentials.last.privateKey, 'test-key');
+      await returnToHosts(tester);
+      expect(tester.element(find.byType(ConnectScreen)), same(screen));
+      expect(connector.connections.last.closed, isTrue);
+    }
+    final secret = await repo.getSecret(savedHost.id);
+    expect(secret.password, 'test-password');
+    expect(secret.privateKey, 'test-key');
+    expect((await repo.list()).single.id, savedHost.id);
+  });
 
-    test('remembered secret survives reconnect (no forced wipe)', () async {
-      final repo = InMemoryHostRepository();
-      await repo.putSecret('a', 'password', 's3cret');
-      // Reconnect with explicit save of same secret.
-      final before = await repo.getSecret('a');
-      expect(before.password, 's3cret');
-      // Only an explicit wipe should remove it.
-      await repo.removeSecret('a');
-      final after = await repo.getSecret('a');
-      expect(after.password, isNull);
-    });
+  testWidgets('new form switch changes do not clear credentials on edit', (
+    tester,
+  ) async {
+    await launch(tester);
+    await tapVisible(tester, find.text('Nova máquina'));
+    await tester.enterText(
+        field('Host (IP, tailnet IP or MagicDNS)'), '127.0.0.2');
+    await tester.enterText(field('User'), 'new-user');
+    await tapVisible(tester, find.byType(SwitchListTile));
+    await tapVisible(tester, find.byType(SwitchListTile));
+    await submit(tester);
+    await returnToHosts(tester);
 
-    test('connect from saved keeps ConnectScreen intact conceptually', () {
-      // The submit flow no longer depends on Form validation for saved hosts.
-      // Covered by _connectSaved calling _connectWith directly; assert ids differ.
-      const a = SavedHost(id: 'x1', name: 'A', hostname: 'h1', port: 22, username: 'u');
-      const b = SavedHost(id: 'x2', name: 'B', hostname: 'h2', port: 22, username: 'u');
-      expect(a.id, isNot(b.id));
-    });
+    await tester.tap(find.byType(PopupMenuButton<String>).first);
+    await advanceRoute(tester);
+    await tapVisible(tester, find.text('Editar'));
+    expect(tester.widget<SwitchListTile>(find.byType(SwitchListTile)).value,
+        isTrue);
+    expect(
+      tester
+          .widget<TextFormField>(field('Password (leave empty for key auth)'))
+          .controller!
+          .text,
+      'test-password',
+    );
+    expect(
+      tester
+          .widget<TextFormField>(field('Private key PEM (optional)'))
+          .controller!
+          .text,
+      'test-key',
+    );
+    await submit(tester);
+    await returnToHosts(tester);
+    final secret = await repo.getSecret(savedHost.id);
+    expect(secret.password, 'test-password');
+    expect(secret.privateKey, 'test-key');
+  });
+
+  testWidgets('dismissing edit or failing SSH preserves secrets until success',
+      (
+    tester,
+  ) async {
+    await launch(tester);
+    await editHost(tester);
+    await tapVisible(tester, find.byType(SwitchListTile));
+    Navigator.of(tester.element(find.byType(SwitchListTile))).pop();
+    await advanceRoute(tester);
+    expect((await repo.getSecret(savedHost.id)).password, 'test-password');
+
+    await editHost(tester);
+    expect(tester.widget<SwitchListTile>(find.byType(SwitchListTile)).value,
+        isTrue);
+    await tapVisible(tester, find.byType(SwitchListTile));
+    connector.rejectConnection = true;
+    await tapVisible(tester, find.text('Conectar'));
+    expect(find.byType(SessionPicker), findsNothing);
+    expect((await repo.getSecret(savedHost.id)).privateKey, 'test-key');
+
+    connector.rejectConnection = false;
+    await submit(tester);
+    await returnToHosts(tester);
+    expect(connector.credentials.last.password, 'test-password');
+    final secret = await repo.getSecret(savedHost.id);
+    expect(secret.password, isNull);
+    expect(secret.privateKey, isNull);
+  });
+
+  testWidgets('connecting without a secret updates the card, then new adds one',
+      (
+    tester,
+  ) async {
+    await launch(tester, remember: false);
+    await tapVisible(tester, find.text(savedHost.name));
+    await tester.enterText(field('Port'), '2222');
+    await tester.enterText(
+        field('Password (leave empty for key auth)'), 'new-password');
+    await tapVisible(tester, find.byType(SwitchListTile));
+    await submit(tester);
+    await returnToHosts(tester);
+    final edited = (await repo.list()).single;
+    expect(edited.id, savedHost.id);
+    expect(edited.name, savedHost.name);
+    expect(edited.port, 2222);
+    expect((await repo.getSecret(edited.id)).password, 'new-password');
+
+    await tapVisible(tester, find.text('Nova máquina'));
+    await tester.enterText(
+        field('Host (IP, tailnet IP or MagicDNS)'), '127.0.0.2');
+    await tester.enterText(field('User'), 'other-user');
+    await submit(tester);
+    await returnToHosts(tester);
+    final hosts = await repo.list();
+    expect(hosts.map((host) => host.name), [savedHost.name, '127.0.0.2']);
+    expect(hosts.map((host) => host.id).toSet(), hasLength(2));
+  });
+
+  testWidgets('connection pauses its hook in background and stops on back', (
+    tester,
+  ) async {
+    await launch(tester);
+    await tapVisible(tester, find.text(savedHost.name));
+    final connection = connector.connections.single;
+    // Initial picker snapshot and the hook's immediate poll.
+    expect(connection.workspaceQueries, 2);
+
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    await tester.pump(const Duration(seconds: 30));
+    expect(connection.workspaceQueries, 2);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await advanceRoute(tester);
+    expect(connection.workspaceQueries, 3);
+
+    await returnToHosts(tester);
+    await tester.pump(const Duration(seconds: 30));
+    expect(connection.workspaceQueries, 3);
+    expect(connection.closed, isTrue);
   });
 }
