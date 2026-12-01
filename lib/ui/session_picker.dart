@@ -13,7 +13,8 @@ class SessionPicker extends StatelessWidget {
   final Future<void> Function(String? sessionName) onAttach;
   final Future<void> Function()? onShell;
   final String hostLabel;
-  final String latency;
+  final String? latency;
+  final AgentState probeState;
 
   const SessionPicker({
     super.key,
@@ -22,8 +23,9 @@ class SessionPicker extends StatelessWidget {
     this.onOpenWorkspace,
     required this.onAttach,
     this.onShell,
-    this.hostLabel = 'desktop-home',
-    this.latency = '12ms',
+    required this.hostLabel,
+    this.latency,
+    this.probeState = AgentState.online,
   });
 
   int _count(HerdrAgentState s) => workspaces.where((w) => w.state == s).length;
@@ -41,13 +43,14 @@ class SessionPicker extends StatelessWidget {
               leading: const BackButton(),
               title: Row(
                 children: [
-                  const StatusLed(state: AgentState.working),
+                  StatusLed(state: probeState),
                   Text(hostLabel, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
                   const SizedBox(width: 8),
-                  Text(
-                    latency,
-                    style: TextStyle(fontFamily: 'JetBrains Mono', fontSize: 10.5, color: c.textDim),
-                  ),
+                  if (latency != null)
+                    Text(
+                      latency!,
+                      style: TextStyle(fontFamily: 'JetBrains Mono', fontSize: 10.5, color: c.textDim),
+                    ),
                 ],
               ),
             ),
@@ -81,7 +84,7 @@ class SessionPicker extends StatelessWidget {
                     child: TabBarView(
                       controller: tab,
                       children: [
-                        _HerdrTab(sessions: sessions, workspaces: workspaces, onAttach: onAttach, onOpenWorkspace: onOpenWorkspace),
+                        _HerdrTab(sessions: sessions, workspaces: workspaces, onAttach: onAttach, onOpenWorkspace: onOpenWorkspace, onShell: onShell),
                         _ShellTab(onShell: onShell ?? () => onAttach(null)),
                       ],
                     ),
@@ -102,7 +105,8 @@ class _HerdrTab extends StatelessWidget {
   final Future<void> Function(String? sessionName) onAttach;
   final void Function(HerdrWorkspaceInfo workspace)? onOpenWorkspace;
 
-  const _HerdrTab({required this.sessions, required this.workspaces, required this.onAttach, this.onOpenWorkspace});
+  const _HerdrTab({required this.sessions, required this.workspaces, required this.onAttach, this.onOpenWorkspace, this.onShell});
+  final Future<void> Function()? onShell;
 
   @override
   Widget build(BuildContext context) {
@@ -127,7 +131,10 @@ class _HerdrTab extends StatelessWidget {
             SizedBox(
               height: 44,
               width: double.infinity,
-              child: OutlinedButton(onPressed: () {}, child: const Text('Abrir shell')),
+              child: OutlinedButton(
+                onPressed: onShell,
+                child: const Text('Abrir shell'),
+              ),
             ),
           ],
         ),

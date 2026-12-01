@@ -273,35 +273,6 @@ class _TerminalScreenState extends State<TerminalScreen> {
       body: SafeArea(
         child: Column(
           children: [
-            SizedBox(
-              height: 44,
-              child: ListView.builder(
-                scrollDirection: Axis.horizontal,
-                itemCount: 3,
-                itemBuilder: (context, i) {
-                  final active = i == 1;
-                  return GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: () => setState(() {}),
-                    child: Container(
-                      margin: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
-                      padding: const EdgeInsets.symmetric(horizontal: 12),
-                      constraints: const BoxConstraints(minHeight: 44, minWidth: 44),
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        color: active ? c.surfaceHigh : c.surface,
-                        border: Border.all(color: active ? c.accent : c.border, width: 1),
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Text(
-                        'aba ${i + 1}',
-                        style: TextStyle(fontFamily: 'JetBrains Mono', fontSize: 12, color: active ? c.text : c.textDim),
-                      ),
-                    ),
-                  );
-                },
-              ),
-            ),
             Expanded(
               child: Padding(
                 padding: const EdgeInsets.all(8),
@@ -337,22 +308,7 @@ class _TerminalScreenState extends State<TerminalScreen> {
                               textScaler: TextScaler.linear(_scale),
                             ),
                           ),
-                          Container(
-                            width: 14,
-                            margin: const EdgeInsets.symmetric(horizontal: 2),
-                            child: Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                for (var i = 0; i < 3; i++)
-                                  Container(
-                                    width: 3,
-                                    height: 14,
-                                    margin: const EdgeInsets.symmetric(horizontal: 1),
-                                    decoration: BoxDecoration(color: c.textDim, borderRadius: BorderRadius.circular(2)),
-                                  ),
-                              ],
-                            ),
-                          ),
+
                         ],
                       ),
                     ),

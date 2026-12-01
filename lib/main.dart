@@ -299,12 +299,29 @@ class _ConnectScreenState extends State<ConnectScreen> with WidgetsBindingObserv
           builder: (_) => SessionPicker(
             sessions: sessions,
             workspaces: workspaces,
+            hostLabel: _host.text.trim().isEmpty ? hostname : _host.text.trim(),
+            latency: null,
+            probeState: AgentState.online,
             onAttach: (name) async {
               final cmd = HerdrClient.buildAttachCommand(name, sessions);
               await Navigator.of(context).push(
                 MaterialPageRoute<void>(
                   builder: (_) => TerminalScreen(
                     title: name ?? 'herdr',
+                    prefix: prefix,
+                    theme: themeNotifier.value,
+                    openSession: (terminal) => _openPty(activeConn, cmd, terminal),
+                  ),
+                ),
+              );
+            },
+            onOpenWorkspace: (w) async {
+              // Herdr has no dedicated workspace-focus command; attach the session.
+              final cmd = HerdrClient.buildAttachCommand(null, sessions);
+              await Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => TerminalScreen(
+                    title: 'herdr',
                     prefix: prefix,
                     theme: themeNotifier.value,
                     openSession: (terminal) => _openPty(activeConn, cmd, terminal),
