@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:dartssh2/dartssh2.dart' show SSHAuthFailError, SSHKeyDecodeError;
+import 'package:dartssh2/dartssh2.dart' show SSHAuthFailError, SSHHostkeyError, SSHKeyDecodeError;
 import 'package:flutter/material.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter/services.dart';
@@ -71,12 +71,12 @@ void main() {
 class LittupApp extends StatelessWidget {
   final dynamic notifications;
   final HostRepository? repository;
-  final HostConnector Function(HostKeyMismatchHandler)? connectorFactory;
+  final HostConnector? connector;
   const LittupApp({
     super.key,
     this.notifications,
     this.repository,
-    this.connectorFactory,
+    this.connector,
   });
 
   @override
@@ -100,7 +100,7 @@ class LittupApp extends StatelessWidget {
           theme: theme.toThemeData(),
           home: ConnectScreen(
             repository: repository,
-            connectorFactory: connectorFactory,
+            connector: connector,
           ),
         ),
       ),
@@ -110,8 +110,8 @@ class LittupApp extends StatelessWidget {
 
 class ConnectScreen extends StatefulWidget {
   final HostRepository? repository;
-  final HostConnector Function(HostKeyMismatchHandler)? connectorFactory;
-  const ConnectScreen({super.key, this.repository, this.connectorFactory});
+  final HostConnector? connector;
+  const ConnectScreen({super.key, this.repository, this.connector});
 
   @override
   State<ConnectScreen> createState() => _ConnectScreenState();
@@ -147,18 +147,36 @@ Future<TerminalBridge> _openPty(
   );
 }
 
+class _HostStorageException implements Exception {
+  const _HostStorageException();
+}
+
+class _HostKeyResetException implements Exception {
+  const _HostKeyResetException();
+}
+
 String _connectionErrorMessage(Object error) => switch (error) {
-  SSHAuthFailError() => 'Falha na autenticação SSH. Confira a senha ou a chave privada.',
+  HerdrException(:final message) => message,
+  HostKeyMismatchError() =>
+    'A chave do host SSH mudou. A conexão foi interrompida. '
+    'Use “Esquecer chave do host” somente se você confirmou que a troca é legítima.',
+  SSHHostkeyError() => 'Não foi possível verificar a chave do host SSH.',
+  _HostKeyResetException() => 'Não foi possível esquecer a chave do host guardada.',
+  _HostStorageException() =>
+    'O SSH conectou, mas não foi possível salvar os dados da máquina neste aparelho.',
+  SSHAuthFailError() =>
+    'Falha na autenticação SSH. Confira a senha ou a chave privada.',
   SSHKeyDecodeError() || FormatException() || UnsupportedError() =>
     'Confira o formato da chave privada PEM.',
-  TimeoutException() => 'A conexão demorou demais. Confira se a máquina está acessível.',
+  TimeoutException() =>
+    'A conexão demorou demais. Confira se a máquina está acessível.',
   _ => 'Não foi possível conectar. Confira os dados da máquina e tente novamente.',
 };
 
 class _ConnectScreenState extends State<ConnectScreen> with WidgetsBindingObserver {
   bool _busy = false;
   bool _openingHost = false;
-  ({String message, VoidCallback retry})? _error;
+  ({String message, String actionLabel, VoidCallback action})? _error;
   late final HostRepository _repo = widget.repository ?? SecureHostRepository();
   final ValueNotifier<List<SavedHost>> _hostsNotifier = ValueNotifier([]);
   final ProbeController _probes = ProbeController();
@@ -214,6 +232,7 @@ class _ConnectScreenState extends State<ConnectScreen> with WidgetsBindingObserv
   Future<void> _connectWith({
     required SshHost host,
     required HostSecret secret,
+    required String hostId,
     SavedHost? existing,
     bool? remember,
     VoidCallback? onConnected,
@@ -226,39 +245,7 @@ class _ConnectScreenState extends State<ConnectScreen> with WidgetsBindingObserv
     final SshHost(:hostname, :port, :username) = host;
     SshConnection? conn;
     try {
-      Future<bool> onMismatch(String presented, String pinned) async {
-        if (mounted) {
-          final store = SecureHostKeyStore();
-          final base = '$hostname:$port';
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(
-                'Host key changed!\nPinned: $pinned\nPresented: $presented',
-              ),
-              duration: const Duration(seconds: 10),
-              action: SnackBarAction(
-                label: 'Trust new key',
-                onPressed: () {
-                  for (final t in [
-                    'ssh-rsa',
-                    'ssh-ed25519',
-                    'ecdsa-sha2-nistp256',
-                    'ecdsa-sha2-nistp384',
-                    'ecdsa-sha2-nistp521',
-                  ]) {
-                    store.remove('$base ($t)');
-                  }
-                },
-              ),
-            ),
-          );
-        }
-        return false;
-      }
-
-      final connector =
-          widget.connectorFactory?.call(onMismatch) ??
-          HostConnector(onMismatch: onMismatch);
+      final connector = widget.connector ?? HostConnector();
       final result = await connector.connect(
         hostname: hostname,
         port: port,
@@ -275,30 +262,33 @@ class _ConnectScreenState extends State<ConnectScreen> with WidgetsBindingObserv
         (_) => <HerdrWorkspaceInfo>[],
       );
       final saved = connector.toSavedHost(
-        id: existing?.id ?? newHostId(),
+        id: hostId,
         name: existing?.name ?? hostname,
         hostname: hostname,
         port: port,
         username: username,
       );
-      await _repo.upsert(saved);
-      if (remember == true) {
-        if (secret.password case final password?) {
-          await _repo.putSecret(saved.id, 'password', password);
-        }
-        if (secret.privateKey case final key?) {
-          await _repo.putSecret(saved.id, 'key', key);
-        }
-        if (existing != null) {
+      try {
+        await _repo.upsert(saved);
+        if (remember == true) {
+          // Store replacements before removing any cleared fields.
+          if (secret.password case final password?) {
+            await _repo.putSecret(saved.id, 'password', password);
+          }
+          if (secret.privateKey case final key?) {
+            await _repo.putSecret(saved.id, 'key', key);
+          }
           if (secret.password == null) {
             await _repo.putSecret(saved.id, 'password', null);
           }
           if (secret.privateKey == null) {
             await _repo.putSecret(saved.id, 'key', null);
           }
+        } else if (remember == false) {
+          await _repo.removeSecret(saved.id);
         }
-      } else if (remember == false && existing != null) {
-        await _repo.removeSecret(saved.id);
+      } catch (_) {
+        throw const _HostStorageException();
       }
       unawaited(_refreshHosts());
       if (!mounted) return;
@@ -452,7 +442,8 @@ class _ConnectScreenState extends State<ConnectScreen> with WidgetsBindingObserv
       if (mounted) {
         setState(() => _error = (
           message: 'Não foi possível ler as credenciais da máquina.',
-          retry: () => _openSavedHost(h, edit: edit),
+          actionLabel: 'Tentar de novo',
+          action: () => _openSavedHost(h, edit: edit),
         ));
       }
       return;
@@ -477,13 +468,15 @@ class _ConnectScreenState extends State<ConnectScreen> with WidgetsBindingObserv
       await _connectWith(
         host: SshHost(hostname: h.hostname, port: h.port, username: h.username),
         secret: secret,
+        hostId: h.id,
         existing: h,
       );
     } catch (error) {
       if (mounted) {
         setState(() => _error = (
           message: _connectionErrorMessage(error),
-          retry: () => _editHost(h),
+          actionLabel: 'Editar máquina',
+          action: () => _editHost(h),
         ));
       }
     }
@@ -522,6 +515,7 @@ class _ConnectScreenState extends State<ConnectScreen> with WidgetsBindingObserv
     HostSecret secret = const HostSecret(),
   }) async {
     if (_busy || _openingHost) return;
+    final hostId = existing?.id ?? newHostId();
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -532,6 +526,7 @@ class _ConnectScreenState extends State<ConnectScreen> with WidgetsBindingObserv
         onConnect: (host, credentials, remember) => _connectWith(
           host: host,
           secret: credentials,
+          hostId: hostId,
           existing: existing,
           remember: remember,
           onConnected: () {
@@ -591,7 +586,12 @@ class _ConnectScreenState extends State<ConnectScreen> with WidgetsBindingObserv
             ),
             const SizedBox(height: 16),
             if (_error case final error?) ...[
-              _ErrorCard(message: error.message, onRetry: error.retry),
+              _ErrorCard(
+                message: error.message,
+                actionLabel: error.actionLabel,
+                onAction: error.action,
+                onDismiss: () => setState(() => _error = null),
+              ),
               const SizedBox(height: 12),
             ],
             ValueListenableBuilder<List<SavedHost>>(
@@ -752,8 +752,16 @@ class _HostMenu extends StatelessWidget {
 
 class _ErrorCard extends StatelessWidget {
   final String message;
-  final VoidCallback onRetry;
-  const _ErrorCard({required this.message, required this.onRetry});
+  final String actionLabel;
+  final VoidCallback onAction;
+  final VoidCallback onDismiss;
+
+  const _ErrorCard({
+    required this.message,
+    required this.actionLabel,
+    required this.onAction,
+    required this.onDismiss,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -767,18 +775,25 @@ class _ErrorCard extends StatelessWidget {
             children: [
               Icon(Icons.error_outline, size: 18, color: c.danger),
               const SizedBox(width: 8),
-              const Text('Algo falhou aqui', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
+              const Expanded(
+                child: Text(
+                  'Algo falhou aqui',
+                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+                ),
+              ),
+              IconButton(
+                onPressed: onDismiss,
+                tooltip: 'Dispensar erro',
+                icon: const Icon(Icons.close),
+              ),
             ],
           ),
-          const SizedBox(height: 6),
-          Text(message, style: TextStyle(fontSize: 12, color: c.textDim), maxLines: 2, overflow: TextOverflow.ellipsis),
-          const SizedBox(height: 4),
-          Text('Confira a conexão e tente de novo.', style: TextStyle(fontSize: 12, color: c.textDim)),
+          Text(message, style: TextStyle(fontSize: 12, color: c.textDim)),
           const SizedBox(height: 10),
           SizedBox(
             height: 44,
             width: double.infinity,
-            child: OutlinedButton(onPressed: onRetry, child: const Text('Tentar de novo')),
+            child: OutlinedButton(onPressed: onAction, child: Text(actionLabel)),
           ),
         ],
       ),
@@ -789,7 +804,7 @@ class _ErrorCard extends StatelessWidget {
 class _MachineForm extends StatefulWidget {
   final SavedHost? existing;
   final HostSecret secret;
-  final Future<void> Function(SshHost host, HostSecret secret, bool? remember)
+  final Future<void> Function(SshHost host, HostSecret secret, bool remember)
   onConnect;
 
   const _MachineForm({
@@ -813,15 +828,14 @@ class _MachineFormState extends State<_MachineForm> {
   final keyPem = TextEditingController();
   late final _hasSavedKey = widget.secret.privateKey?.isNotEmpty == true;
   bool _useSavedKey = true;
-  String? _error;
-  late final bool _initialRemember;
-  late bool _remember = _initialRemember;
+  Object? _error;
+  late bool _remember;
   bool _busy = false;
 
   @override
   void initState() {
     super.initState();
-    _initialRemember =
+    _remember =
         widget.secret.password?.isNotEmpty == true || _hasSavedKey;
   }
 
@@ -858,10 +872,44 @@ class _MachineFormState extends State<_MachineForm> {
                     ? widget.secret.privateKey
                     : null),
         ),
-        _remember ? true : (_initialRemember ? false : null),
+        _remember,
       );
     } catch (error) {
-      if (mounted) setState(() => _error = _connectionErrorMessage(error));
+      if (mounted) setState(() => _error = error);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _forgetChangedKey(HostKeyMismatchError mismatch) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Esquecer chave do host?'),
+        content: Text(
+          'Confirme a troca por um canal confiável antes de continuar.\n\n'
+          'Impressão digital guardada: ${mismatch.pinned}\n'
+          'Impressão digital recebida: ${mismatch.presented}',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancelar'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Esquecer chave'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    setState(() => _busy = true);
+    try {
+      await SecureHostKeyStore().remove(mismatch.hostKey);
+      if (mounted) setState(() => _error = null);
+    } catch (_) {
+      if (mounted) setState(() => _error = const _HostKeyResetException());
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -984,7 +1032,15 @@ class _MachineFormState extends State<_MachineForm> {
             if (_error case final error?)
               Semantics(
                 liveRegion: true,
-                child: Text(error, style: TextStyle(color: c.danger)),
+                child: Text(
+                  _connectionErrorMessage(error),
+                  style: TextStyle(color: c.danger),
+                ),
+              ),
+            if (_error case final HostKeyMismatchError mismatch)
+              TextButton(
+                onPressed: _busy ? null : () => _forgetChangedKey(mismatch),
+                child: const Text('Esquecer chave do host'),
               ),
             const SizedBox(height: 8),
             SizedBox(

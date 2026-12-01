@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:dartssh2/dartssh2.dart' show SSHAuthFailError;
 import 'package:flutter/material.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:littup/herdr/herdr_service.dart';
@@ -39,10 +40,14 @@ final class _OfflineProbes extends IOOverrides {
 
 class _SshConnection implements SshConnection {
   var workspaceQueries = 0;
+  final bool missingHerdr;
+
+  _SshConnection({required this.missingHerdr});
   var closed = false;
 
   @override
   Future<String> execute(String command) async {
+    if (missingHerdr) throw StateError('raw remote diagnostic');
     expect(command, 'herdr workspace list');
     expect(closed, isFalse);
     workspaceQueries++;
@@ -60,6 +65,8 @@ class _Connector extends HostConnector {
   final connections = <_SshConnection>[];
   final credentials = <HostSecret>[];
   bool rejectConnection = false;
+  bool missingHerdr = false;
+  HostKeyMismatchError? mismatch;
 
   @override
   Future<ConnectResult> connect({
@@ -72,13 +79,34 @@ class _Connector extends HostConnector {
   }) async {
     credentials.add(HostSecret(password: password, privateKey: privateKeyPem));
     if (rejectConnection) throw SSHAuthFailError('Authentication rejected');
-    final connection = _SshConnection();
+    if (mismatch case final error?) throw error;
+    final connection = _SshConnection(missingHerdr: missingHerdr);
     connections.add(connection);
+    if (missingHerdr) {
+      try {
+        await HerdrClient(connection).listRunning();
+      } finally {
+        await connection.close();
+      }
+    }
     return ConnectResult(
       connection: connection,
       prefix: const HerdrPrefix(),
       sessions: const [],
     );
+  }
+}
+
+class _Repository extends InMemoryHostRepository {
+  bool rejectNextSecretWrite = false;
+
+  @override
+  Future<void> putSecret(String id, String kind, String? value) async {
+    if (rejectNextSecretWrite) {
+      rejectNextSecretWrite = false;
+      throw StateError('secure store write failed');
+    }
+    await super.putSecret(id, kind, value);
   }
 }
 
@@ -118,12 +146,12 @@ Future<void> returnToHosts(WidgetTester tester) async {
 }
 
 void main() {
-  late InMemoryHostRepository repo;
+  late _Repository repo;
   late _Connector connector;
 
   setUp(() async {
     IOOverrides.global = _OfflineProbes();
-    repo = InMemoryHostRepository();
+    repo = _Repository();
     connector = _Connector();
     await repo.upsert(savedHost);
   });
@@ -140,7 +168,7 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(
-      LittupApp(repository: repo, connectorFactory: (_) => connector),
+      LittupApp(repository: repo, connector: connector),
     );
     await advanceRoute(tester);
   }
@@ -236,6 +264,88 @@ void main() {
     expect(secret.privateKey, isNull);
   });
 
+  testWidgets('Herdr PATH error is actionable and can be dismissed',
+      (tester) async {
+    await launch(tester);
+    connector.missingHerdr = true;
+    await tapVisible(tester, find.text(savedHost.name));
+    expect(find.textContaining('~/.local/bin'), findsOneWidget);
+    expect(find.textContaining('raw remote diagnostic'), findsNothing);
+
+    await tapVisible(tester, find.byTooltip('Dispensar erro'));
+    expect(find.textContaining('~/.local/bin'), findsNothing);
+    expect(find.text(savedHost.name), findsOneWidget);
+  });
+
+  testWidgets('changed host key warns in the sheet and requires confirmation', (
+    tester,
+  ) async {
+    const endpoint = '127.0.0.1:22 (ssh-ed25519)';
+    const otherEndpoint = '127.0.0.2:22 (ssh-ed25519)';
+    FlutterSecureStorage.setMockInitialValues({
+      'known_host:$endpoint': 'SHA256:old',
+      'known_host:$otherEndpoint': 'SHA256:other',
+    });
+    final store = SecureHostKeyStore();
+    await launch(tester);
+    connector.mismatch = HostKeyMismatchError(
+      hostKey: endpoint,
+      pinned: 'SHA256:old',
+      presented: 'SHA256:new',
+    );
+
+    await editHost(tester);
+    await tapVisible(tester, find.text('Conectar'));
+    expect(
+      find.descendant(
+        of: find.byType(BottomSheet),
+        matching: find.textContaining('A chave do host SSH mudou.'),
+      ),
+      findsOneWidget,
+    );
+    expect(find.byType(SessionPicker), findsNothing);
+
+    await tapVisible(tester, find.text('Esquecer chave do host'));
+    expect(find.textContaining('SHA256:old'), findsOneWidget);
+    expect(find.textContaining('SHA256:new'), findsOneWidget);
+    await tapVisible(tester, find.text('Cancelar'));
+    expect(await store.get(endpoint), 'SHA256:old');
+
+    await tapVisible(tester, find.text('Esquecer chave do host'));
+    await tapVisible(tester, find.text('Esquecer chave'));
+    expect(await store.get(endpoint), isNull);
+    expect(await store.get(otherEndpoint), 'SHA256:other');
+    expect(connector.credentials, hasLength(1));
+  });
+
+  testWidgets(
+      'storage failure is distinguished from SSH failure and retry reuses the id',
+      (
+    tester,
+  ) async {
+    await launch(tester);
+    await tapVisible(tester, find.text('Nova máquina'));
+    await tester.enterText(
+        field('Host (IP, tailnet IP or MagicDNS)'), '127.0.0.2');
+    await tester.enterText(field('User'), 'new-user');
+    await tester.enterText(field(passwordLabel), 'new-password');
+    await tapVisible(tester, find.byType(SwitchListTile));
+
+    repo.rejectNextSecretWrite = true;
+    await tapVisible(tester, find.text('Conectar'));
+    expect(find.textContaining('O SSH conectou, mas não foi possível salvar'),
+        findsOneWidget);
+    expect(find.byType(SessionPicker), findsNothing);
+    expect(connector.connections.single.closed, isTrue);
+    final saved =
+        (await repo.list()).singleWhere((host) => host.id != savedHost.id);
+
+    await submit(tester);
+    await returnToHosts(tester);
+    expect(await repo.list(), hasLength(2));
+    expect((await repo.getSecret(saved.id)).password, 'new-password');
+  });
+
   testWidgets('retry after saved connection failure opens the same host', (
     tester,
   ) async {
@@ -244,8 +354,15 @@ void main() {
     await tapVisible(tester, find.text(savedHost.name));
     expect(find.text(authFailure), findsOneWidget);
 
-    await tapVisible(tester, find.text('Tentar de novo'));
-    expect(find.text('Editar máquina'), findsOneWidget);
+    await tapVisible(
+        tester, find.widgetWithText(OutlinedButton, 'Editar máquina'));
+    expect(
+      find.descendant(
+        of: find.byType(BottomSheet),
+        matching: find.text('Editar máquina'),
+      ),
+      findsOneWidget,
+    );
     expect(
       tester
           .widget<TextFormField>(field('Host (IP, tailnet IP or MagicDNS)'))
