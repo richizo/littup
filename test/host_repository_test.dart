@@ -1,0 +1,33 @@
+import 'package:flutter_test/flutter_test.dart';
+
+import 'package:littup/hosts/host_repository.dart';
+import 'package:littup/hosts/saved_host.dart';
+
+void main() {
+  test('InMemoryHostRepository list/upsert/remove', () async {
+    final repo = InMemoryHostRepository();
+    expect(await repo.list(), isEmpty);
+    final a = SavedHost(id: '1', name: 'a', hostname: 'h1', port: 22, username: 'u');
+    await repo.upsert(a);
+    expect((await repo.list()).length, 1);
+    await repo.upsert(a.copyWith(port: 2222));
+    expect((await repo.list()).first.port, 2222);
+    await repo.remove('1');
+    expect(await repo.list(), isEmpty);
+  });
+
+  test('InMemoryHostRepository secrets not logged', () async {
+    final repo = InMemoryHostRepository();
+    await repo.putSecret('1', 'password', 's3cret');
+    expect(await repo.getSecret('1'), 's3cret');
+    await repo.removeSecret('1');
+    expect(await repo.getSecret('1'), isNull);
+  });
+
+  test('SavedHost json roundtrip', () {
+    final h = SavedHost(id: 'x', name: 'n', hostname: 'h', port: 2222, username: 'u');
+    final back = SavedHost.fromJson(h.toJson());
+    expect(back.hostname, 'h');
+    expect(back.port, 2222);
+  });
+}

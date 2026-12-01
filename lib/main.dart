@@ -6,6 +6,9 @@ import 'package:flutter/services.dart';
 
 import 'package:littup/herdr/herdr_service.dart';
 import 'package:littup/hooks/deep_link.dart';
+import 'package:littup/hosts/host_connector.dart';
+import 'package:littup/hosts/host_repository.dart';
+import 'package:littup/hosts/saved_host.dart';
 import 'package:littup/ssh/ssh_connection.dart';
 import 'package:littup/theme/littup_themes.dart';
 import 'package:littup/ui/session_picker.dart';
@@ -119,6 +122,22 @@ class _ConnectScreenState extends State<ConnectScreen> {
   final _keyPem = TextEditingController();
   bool _busy = false;
   String? _error;
+  final HostRepository _repo = SecureHostRepository();
+  final ValueNotifier<List<SavedHost>> _hostsNotifier = ValueNotifier([]);
+  bool _rememberCreds = false;
+  String? _editingId;
+  bool _sheetOpen = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _refreshHosts();
+  }
+
+  Future<void> _refreshHosts() async {
+    final list = await _repo.list();
+    if (mounted) _hostsNotifier.value = list;
+  }
 
   @override
   void dispose() {
@@ -138,21 +157,14 @@ class _ConnectScreenState extends State<ConnectScreen> {
     });
     SshConnection? conn;
     try {
-      final host = SshHost(
-        hostname: _host.text.trim(),
-        port: int.parse(_port.text.trim()),
-        username: _user.text.trim(),
-      );
-      conn = await SshConnection.connect(
-        host: host,
-        password: _password.text.isEmpty ? null : _password.text,
-        privateKeyPem: _keyPem.text.isEmpty ? null : _keyPem.text,
-        // Uses SecureHostKeyStore (Keystore) by default; in-memory would
-        // re-TOFU on every cold start and accept MITM (review #1).
-        onHostKeyMismatch: (presented, pinned) async {
+      final hostname = _host.text.trim();
+      final port = int.parse(_port.text.trim());
+      final username = _user.text.trim();
+      final connector = HostConnector(
+        onMismatch: (presented, pinned) async {
           if (mounted) {
             final store = SecureHostKeyStore();
-            final base = '${_host.text.trim()}:${_port.text.trim()}';
+            final base = '$hostname:$port';
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(
                 content: Text(
@@ -162,7 +174,6 @@ class _ConnectScreenState extends State<ConnectScreen> {
                 action: SnackBarAction(
                   label: 'Trust new key',
                   onPressed: () {
-                    // Pin keys are stored as "host:port (type)".
                     for (final t in [
                       'ssh-rsa',
                       'ssh-ed25519',
@@ -180,10 +191,38 @@ class _ConnectScreenState extends State<ConnectScreen> {
           return false;
         },
       );
-      final activeConn = conn;
-      final herdr = HerdrClient(activeConn);
-      final prefix = await herdr.loadPrefix();
-      final sessions = await herdr.listRunning();
+      final result = await connector.connect(
+        hostname: hostname,
+        port: port,
+        username: username,
+        password: _password.text.isEmpty ? null : _password.text,
+        privateKeyPem: _keyPem.text.isEmpty ? null : _keyPem.text,
+      );
+      conn = result.connection;
+      final activeConn = result.connection;
+      final prefix = result.prefix;
+      final sessions = result.sessions;
+      // Save only after first successful connection.
+      final saved = connector.toSavedHost(
+        id: _editingId ?? newHostId(),
+        name: hostname,
+        hostname: hostname,
+        port: port,
+        username: username,
+      );
+      await _repo.upsert(saved);
+      if (_rememberCreds) {
+        if (_password.text.isNotEmpty) {
+          await _repo.putSecret(saved.id, 'password', _password.text);
+        }
+        if (_keyPem.text.isNotEmpty) {
+          await _repo.putSecret(saved.id, 'key', _keyPem.text);
+        }
+      }
+      await _refreshHosts();
+      if (_sheetOpen && mounted) {
+        Navigator.of(context).pop();
+      }
       if (!mounted) {
         await conn.close();
         return;
@@ -284,6 +323,71 @@ class _ConnectScreenState extends State<ConnectScreen> {
     }
   }
 
+
+  Future<void> _connectSaved(SavedHost h) async {
+    _host.text = h.hostname;
+    _user.text = h.username;
+    _port.text = h.port.toString();
+    _editingId = h.id;
+    final secret = await _repo.getSecret(h.id);
+    if (secret == null) {
+      _password.clear();
+      _keyPem.clear();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Credencial não salva. Digite senha ou chave.')),
+        );
+      }
+      _sheetOpen = true;
+      await _newMachine();
+      _sheetOpen = false;
+      return;
+    }
+    if (secret.startsWith('-----BEGIN')) {
+      _keyPem.text = secret;
+    } else {
+      _password.text = secret;
+    }
+    await _connect();
+  }
+
+  void _editHost(SavedHost h) {
+    _host.text = h.hostname;
+    _user.text = h.username;
+    _port.text = h.port.toString();
+    _editingId = h.id;
+    _sheetOpen = true;
+    _newMachine().whenComplete(() => _sheetOpen = false);
+  }
+
+  Future<void> _duplicateHost(SavedHost h) async {
+    final copy = SavedHost(
+      id: newHostId(),
+      name: '${h.name} (cópia)',
+      hostname: h.hostname,
+      port: h.port,
+      username: h.username,
+    );
+    await _repo.upsert(copy);
+    await _refreshHosts();
+  }
+
+  Future<void> _forgetPins(SavedHost h) async {
+    await SecureHostRepository().removeHostKeyPins(h.hostname, h.port);
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Chaves do host esquecidas.')),
+      );
+    }
+  }
+
+  Future<void> _removeHost(SavedHost h) async {
+    await _repo.remove(h.id);
+    await _repo.removeSecret(h.id);
+    await SecureHostRepository().removeHostKeyPins(h.hostname, h.port);
+    await _refreshHosts();
+  }
+
   Future<void> _newMachine() async {
     await showModalBottomSheet<void>(
       context: context,
@@ -295,14 +399,21 @@ class _ConnectScreenState extends State<ConnectScreen> {
           right: 16,
           bottom: MediaQuery.of(context).viewInsets.bottom + 16,
         ),
-        child: _MachineForm(
-          onConnect: _connect,
-          host: _host,
-          user: _user,
-          port: _port,
-          password: _password,
-          keyPem: _keyPem,
-          busy: _busy,
+        child: StatefulBuilder(
+          builder: (context, setSheetState) => _MachineForm(
+            onConnect: _connect,
+            host: _host,
+            user: _user,
+            port: _port,
+            password: _password,
+            keyPem: _keyPem,
+            busy: _busy,
+            remember: _rememberCreds,
+            onRememberChanged: (v) {
+              _rememberCreds = v;
+              setSheetState(() {});
+            },
+          ),
         ),
       ),
     );
@@ -335,26 +446,45 @@ class _ConnectScreenState extends State<ConnectScreen> {
           children: [
             const Text('Suas máquinas', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700, letterSpacing: -0.66)),
             const SizedBox(height: 4),
-            Text('2 online \u00b7 1 offline', style: TextStyle(fontFamily: 'JetBrains Mono', fontSize: 10.5, color: c.textDim)),
+            ValueListenableBuilder<List<SavedHost>>(
+              valueListenable: _hostsNotifier,
+              builder: (context, hosts, _) => Text(
+                hosts.isEmpty ? 'Nenhuma máquina salva' : '${hosts.length} salva(s)',
+                style: TextStyle(fontFamily: 'JetBrains Mono', fontSize: 10.5, color: c.textDim),
+              ),
+            ),
             const SizedBox(height: 16),
             if (_error != null)
               _ErrorCard(message: _error!, onRetry: _newMachine),
             if (_error != null) const SizedBox(height: 12),
-            const HostCard(
-              name: 'desktop-home',
-              state: AgentState.working,
-              latency: '12ms',
-              address: 'richizo@192.168.1.10:22',
-              tags: ['Herdr', 'Tailscale', '2 sessões'],
-              selected: true,
-            ),
-            const SizedBox(height: 10),
-            const HostCard(
-              name: 'laptop-lab',
-              state: AgentState.offline,
-              latency: '—',
-              address: 'richizo@100.64.0.10:22',
-              tags: ['Tailscale'],
+            ValueListenableBuilder<List<SavedHost>>(
+              valueListenable: _hostsNotifier,
+              builder: (context, hosts, _) {
+                if (hosts.isEmpty) {
+                  return LittCard(
+                    child: Text(
+                      'Nenhuma máquina ainda. Toque em "Nova máquina" para conectar.',
+                      style: TextStyle(fontSize: 12, color: c.textDim),
+                    ),
+                  );
+                }
+                return Column(
+                  children: [
+                    for (final h in hosts)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 10),
+                        child: _HostMenu(
+                          host: h,
+                          onTap: () => _connectSaved(h),
+                          onEdit: () => _editHost(h),
+                          onDuplicate: () => _duplicateHost(h),
+                          onForgetKey: () => _forgetPins(h),
+                          onRemove: () => _removeHost(h),
+                        ),
+                      ),
+                  ],
+                );
+              },
             ),
             const SizedBox(height: 16),
             SizedBox(
@@ -372,6 +502,88 @@ class _ConnectScreenState extends State<ConnectScreen> {
               textAlign: TextAlign.center,
               style: TextStyle(fontSize: 12, color: c.textDim),
             ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+
+class _HostMenu extends StatelessWidget {
+  final SavedHost host;
+  final VoidCallback onTap;
+  final VoidCallback onEdit;
+  final VoidCallback onDuplicate;
+  final VoidCallback onForgetKey;
+  final VoidCallback onRemove;
+
+  const _HostMenu({
+    required this.host,
+    required this.onTap,
+    required this.onEdit,
+    required this.onDuplicate,
+    required this.onForgetKey,
+    required this.onRemove,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      onLongPress: () => _menu(context),
+      child: Stack(
+        children: [
+          HostCard(
+            name: host.name,
+            state: AgentState.online,
+            latency: '—',
+            address: '${host.username}@${host.hostname}:${host.port}',
+            tags: const ['Herdr'],
+          ),
+          Positioned(
+            right: 4,
+            top: 4,
+            child: PopupMenuButton<String>(
+              icon: const Icon(Icons.more_vert, size: 20),
+              onSelected: (v) {
+                switch (v) {
+                  case 'edit':
+                    onEdit();
+                  case 'duplicate':
+                    onDuplicate();
+                  case 'forget':
+                    onForgetKey();
+                  case 'remove':
+                    onRemove();
+                }
+              },
+              itemBuilder: (_) => const [
+                PopupMenuItem(value: 'edit', child: Text('Editar')),
+                PopupMenuItem(value: 'duplicate', child: Text('Duplicar')),
+                PopupMenuItem(value: 'forget', child: Text('Esquecer chave do host')),
+                PopupMenuItem(value: 'remove', child: Text('Remover')),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _menu(BuildContext context) {
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (_) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(title: const Text('Editar'), onTap: () { Navigator.pop(context); onEdit(); }),
+            ListTile(title: const Text('Duplicar'), onTap: () { Navigator.pop(context); onDuplicate(); }),
+            ListTile(title: const Text('Esquecer chave do host'), onTap: () { Navigator.pop(context); onForgetKey(); }),
+            ListTile(title: const Text('Remover'), onTap: () { Navigator.pop(context); onRemove(); }),
           ],
         ),
       ),
@@ -423,6 +635,10 @@ class _MachineForm extends StatelessWidget {
   final TextEditingController password;
   final TextEditingController keyPem;
   final bool busy;
+  final bool remember;
+  final ValueChanged<bool> onRememberChanged;
+
+  static void _noop(bool _) {}
 
   const _MachineForm({
     required this.onConnect,
@@ -432,6 +648,8 @@ class _MachineForm extends StatelessWidget {
     required this.password,
     required this.keyPem,
     required this.busy,
+    this.remember = false,
+    this.onRememberChanged = _noop,
   });
 
   @override
@@ -471,7 +689,12 @@ class _MachineForm extends StatelessWidget {
           style: const TextStyle(fontFamily: 'JetBrains Mono', fontSize: 12),
           decoration: const InputDecoration(labelText: 'Private key PEM (optional)', alignLabelWithHint: true),
         ),
-        const SizedBox(height: 16),
+        SwitchListTile(
+          title: const Text('Lembrar credenciais neste aparelho', style: TextStyle(fontSize: 12)),
+          value: remember,
+          onChanged: onRememberChanged,
+        ),
+        const SizedBox(height: 8),
         SizedBox(
           height: 44,
           width: double.infinity,
