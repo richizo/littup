@@ -25,7 +25,7 @@ class SavedHost {
 
   factory SavedHost.fromJson(Map<String, dynamic> json) => SavedHost(
     id: json['id'] as String,
-    name: ((json['name'] as String?) ?? (json['hostname'] as String))!,
+    name: (json['name'] as String?) ?? (json['hostname'] as String),
     hostname: json['hostname'] as String,
     port: (json['port'] as num?)?.toInt() ?? 22,
     username: json['username'] as String,

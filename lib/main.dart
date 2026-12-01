@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -7,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:littup/herdr/herdr_service.dart';
 import 'package:littup/hooks/deep_link.dart';
 import 'package:littup/hosts/host_connector.dart';
+import 'package:littup/hosts/host_probe.dart';
 import 'package:littup/hosts/host_repository.dart';
 import 'package:littup/hosts/saved_host.dart';
 import 'package:littup/ssh/ssh_connection.dart';
@@ -113,7 +115,7 @@ Future<TerminalBridge> _openPty(
   );
 }
 
-class _ConnectScreenState extends State<ConnectScreen> {
+class _ConnectScreenState extends State<ConnectScreen> with WidgetsBindingObserver {
   final _form = GlobalKey<FormState>();
   final _host = TextEditingController();
   final _port = TextEditingController(text: '22');
@@ -124,6 +126,8 @@ class _ConnectScreenState extends State<ConnectScreen> {
   String? _error;
   final HostRepository _repo = SecureHostRepository();
   final ValueNotifier<List<SavedHost>> _hostsNotifier = ValueNotifier([]);
+  final ProbeController _probes = ProbeController();
+  Timer? _probeTimer;
   bool _rememberCreds = false;
   String? _editingId;
   bool _sheetOpen = false;
@@ -131,16 +135,34 @@ class _ConnectScreenState extends State<ConnectScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _refreshHosts();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused) {
+      _probeTimer?.cancel();
+    } else if (state == AppLifecycleState.resumed) {
+      _refreshHosts();
+    }
   }
 
   Future<void> _refreshHosts() async {
     final list = await _repo.list();
     if (mounted) _hostsNotifier.value = list;
+    if (!mounted) return;
+    await _probes.probeAll(list);
+    _probeTimer?.cancel();
+    _probeTimer = Timer.periodic(const Duration(seconds: 30), (_) => _refreshHosts());
   }
 
   @override
   void dispose() {
+    _probeTimer?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
+    _probes.dispose();
+    _hostsNotifier.dispose();
     _host.dispose();
     _port.dispose();
     _user.dispose();
@@ -441,17 +463,28 @@ class _ConnectScreenState extends State<ConnectScreen> {
         ],
       ),
       body: SafeArea(
-        child: ListView(
+        child: RefreshIndicator(
+          onRefresh: _refreshHosts,
+          child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
             const Text('Suas máquinas', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700, letterSpacing: -0.66)),
             const SizedBox(height: 4),
             ValueListenableBuilder<List<SavedHost>>(
               valueListenable: _hostsNotifier,
-              builder: (context, hosts, _) => Text(
-                hosts.isEmpty ? 'Nenhuma máquina salva' : '${hosts.length} salva(s)',
-                style: TextStyle(fontFamily: 'JetBrains Mono', fontSize: 10.5, color: c.textDim),
-              ),
+              builder: (context, hosts, _) {
+                var online = 0;
+                var offline = 0;
+                for (final h in hosts) {
+                  final s = _probes.stateFor(h.id).value.status;
+                  if (s == ProbeStatus.online) online++;
+                  if (s == ProbeStatus.offline) offline++;
+                }
+                return Text(
+                  hosts.isEmpty ? 'Nenhuma máquina salva' : '$online online \u00b7 $offline offline',
+                  style: TextStyle(fontFamily: 'JetBrains Mono', fontSize: 10.5, color: c.textDim),
+                );
+              },
             ),
             const SizedBox(height: 16),
             if (_error != null)
@@ -475,6 +508,7 @@ class _ConnectScreenState extends State<ConnectScreen> {
                         padding: const EdgeInsets.only(bottom: 10),
                         child: _HostMenu(
                           host: h,
+                          probe: _probes.stateFor(h.id),
                           onTap: () => _connectSaved(h),
                           onEdit: () => _editHost(h),
                           onDuplicate: () => _duplicateHost(h),
@@ -504,6 +538,7 @@ class _ConnectScreenState extends State<ConnectScreen> {
             ),
           ],
         ),
+        ),
       ),
     );
   }
@@ -512,6 +547,7 @@ class _ConnectScreenState extends State<ConnectScreen> {
 
 class _HostMenu extends StatelessWidget {
   final SavedHost host;
+  final ValueNotifier<ProbeState> probe;
   final VoidCallback onTap;
   final VoidCallback onEdit;
   final VoidCallback onDuplicate;
@@ -520,6 +556,7 @@ class _HostMenu extends StatelessWidget {
 
   const _HostMenu({
     required this.host,
+    required this.probe,
     required this.onTap,
     required this.onEdit,
     required this.onDuplicate,
@@ -535,12 +572,27 @@ class _HostMenu extends StatelessWidget {
       onLongPress: () => _menu(context),
       child: Stack(
         children: [
-          HostCard(
-            name: host.name,
-            state: AgentState.online,
-            latency: '—',
-            address: '${host.username}@${host.hostname}:${host.port}',
-            tags: const ['Herdr'],
+          ValueListenableBuilder<ProbeState>(
+            valueListenable: probe,
+            builder: (context, probe, _) {
+              final state = probe.status;
+              final latency = state == ProbeStatus.online
+                  ? '${probe.latency?.inMilliseconds ?? 0} ms'
+                  : state == ProbeStatus.checking
+                      ? '…'
+                      : 'sem resposta';
+              return HostCard(
+                name: host.name,
+                state: state == ProbeStatus.online
+                    ? AgentState.online
+                    : state == ProbeStatus.checking
+                        ? AgentState.working
+                        : AgentState.offline,
+                latency: latency,
+                address: '${host.username}@${host.hostname}:${host.port}',
+                tags: const ['Herdr'],
+              );
+            },
           ),
           Positioned(
             right: 4,
