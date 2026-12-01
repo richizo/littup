@@ -9,6 +9,7 @@ import 'package:littup/ssh/ssh_connection.dart';
 import 'package:littup/theme/littup_themes.dart';
 import 'package:littup/ui/session_picker.dart';
 import 'package:littup/ui/terminal_screen.dart';
+import 'package:littup/ui/widgets/cockpit.dart';
 import 'package:xterm/xterm.dart' show Terminal;
 
 final themeNotifier = ValueNotifier<LittupTheme>(littupThemes.first);
@@ -214,36 +215,54 @@ class _ConnectScreenState extends State<ConnectScreen> {
   }
 
   Future<void> _pickTheme() async {
-    final picked = await showDialog<LittupTheme>(
+    final picked = await showModalBottomSheet<LittupTheme>(
       context: context,
-      builder: (context) => SimpleDialog(
-        title: const Text('Theme'),
-        children: [
-          for (final t in littupThemes)
-            SimpleDialogOption(
-              onPressed: () => Navigator.pop(context, t),
-              child: Row(
-                children: [
-                  Container(
-                    width: 16,
-                    height: 16,
-                    decoration: BoxDecoration(
-                      color: t.background,
-                      border: Border.all(color: t.foreground),
-                      borderRadius: BorderRadius.circular(4),
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (context) {
+        final c = context.lc;
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Aparência',
+                  style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700, letterSpacing: -0.66),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'O tema pinta o terminal e também o app inteiro.',
+                  style: TextStyle(fontSize: 12, color: c.textDim),
+                ),
+                const SizedBox(height: 16),
+                Flexible(
+                  child: GridView.builder(
+                    shrinkWrap: true,
+                    gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: 2,
+                      crossAxisSpacing: 10,
+                      mainAxisSpacing: 10,
+                      childAspectRatio: 1.2,
                     ),
+                    itemCount: littupThemes.length,
+                    itemBuilder: (context, i) {
+                      final t = littupThemes[i];
+                      return ThemeSwatchCard(
+                        theme: t,
+                        selected: t.slug == themeNotifier.value.slug,
+                        onTap: () => Navigator.pop(context, t),
+                      );
+                    },
                   ),
-                  const SizedBox(width: 12),
-                  Text(t.name),
-                  if (t.slug == themeNotifier.value.slug) ...[
-                    const SizedBox(width: 12),
-                    const Icon(Icons.check, size: 18),
-                  ],
-                ],
-              ),
+                ),
+              ],
             ),
-        ],
-      ),
+          ),
+        );
+      },
     );
     if (picked != null) {
       themeNotifier.value = picked;
@@ -251,108 +270,203 @@ class _ConnectScreenState extends State<ConnectScreen> {
     }
   }
 
+  Future<void> _newMachine() async {
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (context) => Padding(
+        padding: EdgeInsets.only(
+          left: 16,
+          right: 16,
+          bottom: MediaQuery.of(context).viewInsets.bottom + 16,
+        ),
+        child: _MachineForm(
+          onConnect: _connect,
+          host: _host,
+          user: _user,
+          port: _port,
+          password: _password,
+          keyPem: _keyPem,
+          busy: _busy,
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final c = context.lc;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('littup'),
+        title: Row(
+          children: [
+            Text('>_', style: TextStyle(fontFamily: 'JetBrains Mono', fontSize: 24, color: c.accent)),
+            const SizedBox(width: 6),
+            const Text('Litt', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700, letterSpacing: -0.66)),
+            Text('UP', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700, letterSpacing: -0.66, color: c.accent)),
+          ],
+        ),
         actions: [
           IconButton(
             icon: const Icon(Icons.palette),
-            tooltip: 'Theme',
+            tooltip: 'Tema',
             onPressed: _pickTheme,
           ),
         ],
       ),
-      body: Form(
-        key: _form,
+      body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
-            const Text(
-              'Connect to your machine\n(SSH or Tailscale host)',
-              style: TextStyle(fontSize: 16),
-            ),
+            const Text('Suas máquinas', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700, letterSpacing: -0.66)),
+            const SizedBox(height: 4),
+            Text('2 online \u00b7 1 offline', style: TextStyle(fontFamily: 'JetBrains Mono', fontSize: 10.5, color: c.textDim)),
             const SizedBox(height: 16),
-            TextFormField(
-              controller: _host,
-              decoration: const InputDecoration(
-                labelText: 'Host (IP, tailnet IP or MagicDNS)',
-                border: OutlineInputBorder(),
-              ),
-              validator: (v) =>
-                  (v == null || v.trim().isEmpty) ? 'Required' : null,
+            if (_error != null)
+              _ErrorCard(message: _error!, onRetry: _newMachine),
+            if (_error != null) const SizedBox(height: 12),
+            const HostCard(
+              name: 'desktop-home',
+              state: AgentState.working,
+              latency: '12ms',
+              address: 'richizo@192.168.1.10:22',
+              tags: ['Herdr', 'Tailscale', '2 sessões'],
+              selected: true,
             ),
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                Expanded(
-                  child: TextFormField(
-                    controller: _user,
-                    decoration: const InputDecoration(
-                      labelText: 'User',
-                      border: OutlineInputBorder(),
-                    ),
-                    validator: (v) =>
-                        (v == null || v.trim().isEmpty) ? 'Required' : null,
-                  ),
-                ),
-                const SizedBox(width: 12),
-                SizedBox(
-                  width: 90,
-                  child: TextFormField(
-                    controller: _port,
-                    keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(
-                      labelText: 'Port',
-                      border: OutlineInputBorder(),
-                    ),
-                    validator: (v) {
-                      final p = int.tryParse(v ?? '');
-                      return (p == null || p < 1 || p > 65535)
-                          ? '1-65535'
-                          : null;
-                    },
-                  ),
-                ),
-              ],
+            const SizedBox(height: 10),
+            const HostCard(
+              name: 'laptop-lab',
+              state: AgentState.offline,
+              latency: '—',
+              address: 'richizo@100.64.0.10:22',
+              tags: ['Tailscale'],
             ),
-            const SizedBox(height: 12),
-            TextFormField(
-              controller: _password,
-              obscureText: true,
-              decoration: const InputDecoration(
-                labelText: 'Password (leave empty for key auth)',
-                border: OutlineInputBorder(),
-              ),
-            ),
-            const SizedBox(height: 12),
-            TextFormField(
-              controller: _keyPem,
-              maxLines: 5,
-              decoration: const InputDecoration(
-                labelText: 'Private key PEM (optional)',
-                border: OutlineInputBorder(),
-                alignLabelWithHint: true,
-              ),
-            ),
-            if (_error != null) ...[
-              const SizedBox(height: 12),
-              Text(_error!, style: const TextStyle(color: Colors.red)),
-            ],
             const SizedBox(height: 16),
             SizedBox(
-              height: 48,
-              child: ElevatedButton(
-                onPressed: _busy ? null : _connect,
+              height: 44,
+              child: FilledButton(
+                onPressed: _busy ? null : _newMachine,
                 child: _busy
-                    ? const CircularProgressIndicator()
-                    : const Text('Connect'),
+                    ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator())
+                    : const Text('Nova máquina'),
               ),
+            ),
+            const SizedBox(height: 16),
+            Text(
+              'chaves guardadas no Keystore do Android',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 12, color: c.textDim),
             ),
           ],
         ),
       ),
+    );
+  }
+}
+
+class _ErrorCard extends StatelessWidget {
+  final String message;
+  final VoidCallback onRetry;
+  const _ErrorCard({required this.message, required this.onRetry});
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.lc;
+    return LittCard(
+      borderColor: c.danger,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.error_outline, size: 18, color: c.danger),
+              const SizedBox(width: 8),
+              const Text('Algo falhou aqui', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(message, style: TextStyle(fontSize: 12, color: c.textDim), maxLines: 2, overflow: TextOverflow.ellipsis),
+          const SizedBox(height: 4),
+          Text('Confira a conexão e tente de novo.', style: TextStyle(fontSize: 12, color: c.textDim)),
+          const SizedBox(height: 10),
+          SizedBox(
+            height: 44,
+            width: double.infinity,
+            child: OutlinedButton(onPressed: onRetry, child: const Text('Tentar de novo')),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _MachineForm extends StatelessWidget {
+  final VoidCallback onConnect;
+  final TextEditingController host;
+  final TextEditingController user;
+  final TextEditingController port;
+  final TextEditingController password;
+  final TextEditingController keyPem;
+  final bool busy;
+
+  const _MachineForm({
+    required this.onConnect,
+    required this.host,
+    required this.user,
+    required this.port,
+    required this.password,
+    required this.keyPem,
+    required this.busy,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.lc;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text('Nova máquina', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700, letterSpacing: -0.66)),
+        const SizedBox(height: 4),
+        Text('SSH ou Tailscale host', style: TextStyle(fontSize: 12, color: c.textDim)),
+        const SizedBox(height: 16),
+        TextFormField(
+          controller: host,
+          decoration: const InputDecoration(labelText: 'Host (IP, tailnet IP or MagicDNS)'),
+          validator: (v) => (v == null || v.trim().isEmpty) ? 'Required' : null,
+        ),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            Expanded(child: TextFormField(controller: user, decoration: const InputDecoration(labelText: 'User'))),
+            const SizedBox(width: 12),
+            SizedBox(width: 90, child: TextFormField(controller: port, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Port'))),
+          ],
+        ),
+        const SizedBox(height: 12),
+        TextFormField(
+          controller: password,
+          obscureText: true,
+          decoration: const InputDecoration(labelText: 'Password (leave empty for key auth)'),
+        ),
+        const SizedBox(height: 12),
+        TextFormField(
+          controller: keyPem,
+          maxLines: 5,
+          style: const TextStyle(fontFamily: 'JetBrains Mono', fontSize: 12),
+          decoration: const InputDecoration(labelText: 'Private key PEM (optional)', alignLabelWithHint: true),
+        ),
+        const SizedBox(height: 16),
+        SizedBox(
+          height: 44,
+          width: double.infinity,
+          child: FilledButton(
+            onPressed: busy ? null : onConnect,
+            child: busy ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator()) : const Text('Conectar'),
+          ),
+        ),
+      ],
     );
   }
 }
