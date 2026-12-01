@@ -8,6 +8,7 @@ import 'package:littup/ui/widgets/cockpit.dart';
 /// LittCard per running session. Empty state shows `herdr` command.
 class SessionPicker extends StatefulWidget {
   final List<HerdrSessionInfo> sessions;
+  final ValueNotifier<List<HerdrWorkspaceInfo>>? liveWorkspaces;
   final List<HerdrWorkspaceInfo> workspaces;
   final void Function(HerdrWorkspaceInfo workspace)? onOpenWorkspace;
   final Future<void> Function(String? sessionName) onAttach;
@@ -20,6 +21,7 @@ class SessionPicker extends StatefulWidget {
     super.key,
     required this.sessions,
     this.workspaces = const [],
+    this.liveWorkspaces,
     this.onOpenWorkspace,
     required this.onAttach,
     this.onShell,
@@ -36,6 +38,7 @@ class _SessionPickerState extends State<SessionPicker> {
   int _tab = 0;
 
   List<HerdrSessionInfo> get sessions => widget.sessions;
+  ValueNotifier<List<HerdrWorkspaceInfo>>? get _live => widget.liveWorkspaces;
   List<HerdrWorkspaceInfo> get workspaces => widget.workspaces;
   void Function(HerdrWorkspaceInfo)? get onOpenWorkspace => widget.onOpenWorkspace;
   Future<void> Function(String?)? get onAttach => widget.onAttach;
@@ -89,7 +92,16 @@ class _SessionPickerState extends State<SessionPicker> {
                   ),
                   const SizedBox(height: 12),
                   if (_tab == 0)
-                    _HerdrTab(sessions: sessions, workspaces: workspaces, onAttach: onAttach!, onOpenWorkspace: onOpenWorkspace, onShell: onShell)
+                    ValueListenableBuilder<List<HerdrWorkspaceInfo>>(
+                      valueListenable: _live ?? ValueNotifier(workspaces),
+                      builder: (context, live, _) => _HerdrTab(
+                        sessions: sessions,
+                        workspaces: live,
+                        onAttach: onAttach!,
+                        onOpenWorkspace: onOpenWorkspace,
+                        onShell: onShell,
+                      ),
+                    )
                   else
                     _ShellTab(onShell: onShell ?? () => onAttach!(null)),
                 ],

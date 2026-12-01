@@ -150,8 +150,10 @@ class _ConnectScreenState extends State<ConnectScreen> with WidgetsBindingObserv
   final ValueNotifier<List<SavedHost>> _hostsNotifier = ValueNotifier([]);
   final ProbeController _probes = ProbeController();
   Timer? _probeTimer;
+  HookService? _activeHook;
   bool _rememberCreds = false;
   String? _editingIdLocal;
+  bool _sheetOpen = false;
 
   @override
   void initState() {
@@ -165,9 +167,11 @@ class _ConnectScreenState extends State<ConnectScreen> with WidgetsBindingObserv
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.paused) {
       _probeTimer?.cancel();
+      _activeHook?.stop();
     } else if (state == AppLifecycleState.resumed) {
       _refreshHosts();
       _startProbeTimer();
+      _activeHook?.start();
     }
   }
 
@@ -189,6 +193,7 @@ class _ConnectScreenState extends State<ConnectScreen> with WidgetsBindingObserv
 
   @override
   void dispose() {
+    _activeHook?.stop();
     _probeTimer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     _probes.dispose();
@@ -209,6 +214,7 @@ class _ConnectScreenState extends State<ConnectScreen> with WidgetsBindingObserv
     final username = _user.text.trim();
     if (port == null) return;
     await _connectWith(
+      editingId: _editingIdLocal,
       hostname: hostname,
       port: port,
       username: username,
@@ -303,15 +309,20 @@ class _ConnectScreenState extends State<ConnectScreen> with WidgetsBindingObserv
           await _repo.putSecret(saved.id, 'key', _keyPem.text);
         }
       }
+      if (!_rememberCreds) {
+        await _repo.removeSecret(saved.id);
+      }
       await _refreshHosts();
-      if (mounted) {
+      if (_sheetOpen && mounted) {
         Navigator.of(context).pop(null);
       }
       _editingIdLocal = null;
+      _sheetOpen = false;
       if (!mounted) {
         await conn.close();
         return;
       }
+      _activeHook?.stop();
       final hookService = HookService(
         herdr: HerdrClient(activeConn),
         sink: workspacesNotifier,
@@ -323,11 +334,13 @@ class _ConnectScreenState extends State<ConnectScreen> with WidgetsBindingObserv
         },
       );
       hookService.start();
-      Navigator.of(context).push(
+      _activeHook = hookService;
+      await Navigator.of(context).push(
         MaterialPageRoute<void>(
           builder: (_) => SessionPicker(
             sessions: sessions,
             workspaces: workspaces,
+            liveWorkspaces: workspacesNotifier,
             hostLabel: _host.text.trim().isEmpty ? hostname : _host.text.trim(),
             latency: null,
             probeState: AgentState.online,
@@ -374,6 +387,8 @@ class _ConnectScreenState extends State<ConnectScreen> with WidgetsBindingObserv
           ),
         ),
       );
+      _activeHook?.stop();
+      _activeHook = null;
     } catch (e) {
       if (mounted) setState(() => _error = '$e');
     } finally {
@@ -502,10 +517,8 @@ class _ConnectScreenState extends State<ConnectScreen> with WidgetsBindingObserv
   }
 
   Future<void> _newMachine({String? editingId}) async {
+    _sheetOpen = true;
     _editingIdLocal = editingId;
-    if (editingId != null && !_rememberCreds) {
-      _repo.removeSecret(editingId);
-    }
     if (editingId == null) {
       _host.clear();
       _user.clear();
@@ -546,6 +559,7 @@ class _ConnectScreenState extends State<ConnectScreen> with WidgetsBindingObserv
         ),
       ),
     );
+    _sheetOpen = false;
   }
 
   @override

@@ -24,6 +24,8 @@ class HookService {
 
   void start() {
     _timer?.cancel();
+    // Immediate first poll so the screen isn't stale.
+    _tick();
     _timer = Timer.periodic(const Duration(seconds: 15), (_) async {
       if (_busy) return;
       _busy = true;
@@ -45,4 +47,17 @@ class HookService {
   }
 
   void dispose() => stop();
+
+  Future<void> _tick() async {
+    if (_busy) return;
+    _busy = true;
+    try {
+      final latest = await _poll.pollWorkspacesOnce();
+      sink.value = latest;
+    } catch (e) {
+      debugPrint('[hook] poll failed: ${e.runtimeType}');
+    } finally {
+      _busy = false;
+    }
+  }
 }

@@ -92,6 +92,7 @@ class _TerminalScreenState extends State<TerminalScreen> {
   double _baseScale = 1.0;
   int _retry = 0;
   bool _showChords = false;
+  bool _pinchSeen = false;
   bool _ctrlArmed = false;
   bool _ctrlLocked = false;
   Timer? _repeatTimer;
@@ -288,10 +289,15 @@ class _TerminalScreenState extends State<TerminalScreen> {
                       onScaleStart: (_) => _baseScale = _scale,
                       onScaleUpdate: (d) {
                         if (d.pointerCount >= 2) {
+                          _pinchSeen = true;
                           setState(() => _scale = (_baseScale * d.scale).clamp(0.6, 2.5));
                         }
                       },
                       onScaleEnd: (d) {
+                        if (_pinchSeen) {
+                          _pinchSeen = false;
+                          return;
+                        }
                         final v = d.velocity.pixelsPerSecond;
                         if (v.dx.abs() > v.dy.abs() && v.dx.abs() > 200) {
                           _chord(v.dx < 0 ? [0x6E] : [0x70]);
