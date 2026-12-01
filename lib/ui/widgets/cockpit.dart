@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:xterm/xterm.dart';
 
 import 'package:littup/theme/littup_themes.dart';
 
@@ -334,6 +335,116 @@ class ChordKey extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// Horizontal key row above the ⌃B button: esc, tab, sticky ctrl,
+/// arrows and hard-to-type symbols. Height 36, scrolls horizontally.
+class KeyRow extends StatelessWidget {
+  final bool ctrlArmed;
+  final bool ctrlLocked;
+  final void Function(TerminalKey key) onKey;
+  final void Function(String ch) onChar;
+  final VoidCallback onCtrlTap;
+  final VoidCallback onCtrlDoubleTap;
+  final void Function(TerminalKey key) onRepeatStart;
+  final VoidCallback onRepeatStop;
+
+  const KeyRow({
+    super.key,
+    required this.ctrlArmed,
+    required this.ctrlLocked,
+    required this.onKey,
+    required this.onChar,
+    required this.onCtrlTap,
+    required this.onCtrlDoubleTap,
+    required this.onRepeatStart,
+    required this.onRepeatStop,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.lc;
+    Widget key(String label, VoidCallback onTap) => GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: onTap,
+          child: Container(
+            height: 36,
+            constraints: const BoxConstraints(minHeight: 36, minWidth: 44),
+            margin: const EdgeInsets.only(right: 6),
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: c.surfaceHigh,
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: c.border, width: 1),
+            ),
+            child: Text(label, style: TextStyle(fontFamily: 'JetBrains Mono', fontSize: 12, color: c.text)),
+          ),
+        );
+    Widget repeatKey(String label, TerminalKey k) => GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => onKey(k),
+          onLongPressStart: (_) => onRepeatStart(k),
+          onLongPressEnd: (_) => onRepeatStop(),
+          child: Container(
+            height: 36,
+            constraints: const BoxConstraints(minHeight: 36, minWidth: 44),
+            margin: const EdgeInsets.only(right: 6),
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: c.surfaceHigh,
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: c.border, width: 1),
+            ),
+            child: Text(label, style: TextStyle(fontFamily: 'JetBrains Mono', fontSize: 12, color: c.text)),
+          ),
+        );
+    return SizedBox(
+      height: 36,
+      child: ListView(
+        scrollDirection: Axis.horizontal,
+        children: [
+          key('esc', () => onKey(TerminalKey.escape)),
+          key('tab', () => onKey(TerminalKey.tab)),
+          GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: onCtrlTap,
+            onDoubleTap: onCtrlDoubleTap,
+            child: Container(
+              height: 36,
+              constraints: const BoxConstraints(minHeight: 36, minWidth: 44),
+              margin: const EdgeInsets.only(right: 6),
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: ctrlArmed || ctrlLocked ? c.accent : c.surfaceHigh,
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: c.border, width: 1),
+              ),
+              child: Text(
+                ctrlLocked ? 'CTRL' : 'ctrl',
+                style: TextStyle(
+                  fontFamily: 'JetBrains Mono',
+                  fontSize: 12,
+                  fontWeight: ctrlArmed || ctrlLocked ? FontWeight.w700 : FontWeight.w400,
+                  color: ctrlArmed || ctrlLocked ? c.onAccent : c.text,
+                ),
+              ),
+            ),
+          ),
+          repeatKey('↑', TerminalKey.arrowUp),
+          repeatKey('↓', TerminalKey.arrowDown),
+          repeatKey('←', TerminalKey.arrowLeft),
+          repeatKey('→', TerminalKey.arrowRight),
+          key('|', () => onChar('|')),
+          key('~', () => onChar('~')),
+          key('/', () => onChar('/')),
+          key('-', () => onChar('-')),
+        ],
       ),
     );
   }
