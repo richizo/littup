@@ -157,10 +157,10 @@ packages:
     dependency: "direct main"
     description:
       name: dartssh2
-      sha256: "1a21ef1e62f2ece3ee71de7ec106dc8faf67762b12ca2ab59b1cd08d5aa1f6ab"
+      sha256: ea87fd9d8ef39556d9f9302fde82a7002d3e326fccf247ff4399c907f521dbda
       url: "https://pub.dev"
     source: hosted
-    version: "3.3.1"
+    version: "4.2.0"
   dbus:
     dependency: transitive
     description:
