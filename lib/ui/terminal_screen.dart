@@ -65,7 +65,7 @@ CtrlResult applyCtrl(String data, {required bool armed, required bool locked}) {
       return CtrlResult([byte], false);
     }
     if (locked) {
-      return CtrlResult([byte], true);
+      return CtrlResult([byte], false);
     }
   }
   if (armed && !locked) {
