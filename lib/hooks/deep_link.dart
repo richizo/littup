@@ -12,7 +12,7 @@ String deepLinkToCommand(Uri uri, List<HerdrSessionInfo> allowed) {
   }
   final workspace = uri.queryParameters['workspace'];
   if (workspace != null && workspace.isEmpty) {
-    throw FormatException('Invalid workspace id');
+    throw const FormatException('Invalid workspace id');
   }
   final session = uri.queryParameters['session'];
   // Reuse allowlist + charset validation; workspace is informational

@@ -30,7 +30,7 @@ void main() {
       'nope',
       22,
       connector: (host, port, {Duration? timeout}) async {
-        throw SocketException('fail');
+        throw const SocketException('fail');
       },
     );
     expect(latency, isNull);

@@ -83,8 +83,7 @@ class TerminalBridge {
 }
 
 class _TerminalScreenState extends State<TerminalScreen> {
-  late final Terminal _terminal =
-      Terminal(maxLines: TerminalConfig().scrollback);
+  late final Terminal _terminal = Terminal(maxLines: TerminalConfig().scrollback);
   TerminalBridge? _bridge;
   String? _error;
   bool _ready = false;

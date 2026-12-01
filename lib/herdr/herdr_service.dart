@@ -48,7 +48,7 @@ List<HerdrSessionInfo> parseSessionsJson(String raw) {
   final sessions = decoded['sessions'];
   if (sessions == null) return const [];
   if (sessions is! List) {
-    throw FormatException('Expected "sessions" array');
+    throw const FormatException('Expected "sessions" array');
   }
   final result = <HerdrSessionInfo>[];
   for (final e in sessions) {
@@ -120,10 +120,10 @@ List<HerdrWorkspaceInfo> parseWorkspacesJson(String raw) {
   final workspaces = result is Map ? result['workspaces'] : null;
   final items = workspaces ?? decoded['workspaces'] ?? decoded['sessions'];
   if (items == null) return const [];
-  if (items is! List) throw FormatException('Expected workspaces array');
+  if (items is! List) throw const FormatException('Expected workspaces array');
   final list = <HerdrWorkspaceInfo>[];
   for (final e in items) {
-    if (e is! Map) throw FormatException('Workspace entry is not an object');
+    if (e is! Map) throw const FormatException('Workspace entry is not an object');
     list.add(HerdrWorkspaceInfo.fromJson(Map<String, dynamic>.from(e)));
   }
   // Blocked first, then working, done, unknown. Decorate with the

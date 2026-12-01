@@ -4,6 +4,13 @@ analyzer:
     - android/**
 include: package:flutter_lints/flutter.yaml
 
+# Flutter 3.50 pre-release deprecation of package:flutter/material.dart;
+# keep the stable material import until the replacement is bundled with a stable SDK.
+analyzer:
+  exclude:
+    - build/**
+    - android/**
+
 linter:
   rules:
     prefer_const_constructors: true

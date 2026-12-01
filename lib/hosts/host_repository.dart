@@ -15,7 +15,7 @@ abstract class HostRepository {
   Future<void> removeSecret(String id);
 }
 
-/// Secrets stored under 'secret.<id>.<kind>' keys.
+/// Secrets stored under `secret.<id>.<kind>` keys.
 class HostSecret {
   final String? password;
   final String? privateKey;

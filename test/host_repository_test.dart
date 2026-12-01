@@ -7,7 +7,7 @@ void main() {
   test('InMemoryHostRepository list/upsert/remove', () async {
     final repo = InMemoryHostRepository();
     expect(await repo.list(), isEmpty);
-    final a = SavedHost(id: '1', name: 'a', hostname: 'h1', port: 22, username: 'u');
+    final a = const SavedHost(id: '1', name: 'a', hostname: 'h1', port: 22, username: 'u');
     await repo.upsert(a);
     expect((await repo.list()).length, 1);
     await repo.upsert(a.copyWith(port: 2222));
@@ -33,7 +33,7 @@ void main() {
   });
 
   test('SavedHost json roundtrip', () {
-    final h = SavedHost(id: 'x', name: 'n', hostname: 'h', port: 2222, username: 'u');
+    final h = const SavedHost(id: 'x', name: 'n', hostname: 'h', port: 2222, username: 'u');
     final back = SavedHost.fromJson(h.toJson());
     expect(back.hostname, 'h');
     expect(back.port, 2222);
