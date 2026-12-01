@@ -155,6 +155,7 @@ class _ConnectScreenState extends State<ConnectScreen> with WidgetsBindingObserv
   bool _sheetOpen = false;
   bool _explicitRememberChanged = false;
 
+
   @override
   void initState() {
     super.initState();
@@ -293,9 +294,17 @@ class _ConnectScreenState extends State<ConnectScreen> with WidgetsBindingObserv
       final workspaces = await HerdrClient(result.connection).listWorkspaces().catchError((_) => <HerdrWorkspaceInfo>[]);
       workspacesNotifier.value = workspaces;
       // Save only after first successful connection.
+      SavedHost? existing;
+      if (editingId != null) {
+        for (final h in _hostsNotifier.value) {
+          if (h.id == editingId) {
+            existing = h;
+          }
+        }
+      }
       final saved = connector.toSavedHost(
         id: editingId ?? newHostId(),
-        name: hostname,
+        name: existing?.name ?? hostname,
         hostname: hostname,
         port: port,
         username: username,
@@ -309,8 +318,11 @@ class _ConnectScreenState extends State<ConnectScreen> with WidgetsBindingObserv
           await _repo.putSecret(saved.id, 'key', _keyPem.text);
         }
       }
+      // Removal only happens when the user explicitly toggled the switch
+      // during this edit sheet flow; not from stale state.
       if (editingId != null && !_rememberCreds && _explicitRememberChanged) {
         await _repo.removeSecret(saved.id);
+        _explicitRememberChanged = false;
       }
       await _refreshHosts();
       if (_sheetOpen && mounted) {
