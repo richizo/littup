@@ -57,9 +57,10 @@ void main() {
     expect(looksLikeTailscale('example.com'), isFalse);
   });
 
-  test('looksLikeMagicDns', () {
+  test('looksLikeMagicDns alias', () {
     expect(looksLikeMagicDns('host.ts.net'), isTrue);
-    expect(looksLikeMagicDns('192.168.1.1'), isTrue);
+    expect(looksLikeMagicDns('100.101.4.22'), isTrue);
+    expect(looksLikeMagicDns('192.168.1.5'), isFalse);
     expect(looksLikeMagicDns('localhost'), isFalse);
   });
 
