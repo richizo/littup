@@ -11,7 +11,8 @@ abstract class HostRepository {
 
   /// Secrets are never logged. Stored only when the user opts in.
   Future<HostSecret> getSecret(String id);
-  Future<void> putSecret(String id, String kind, String value);
+  /// Sets one credential, or deletes that credential when [value] is null.
+  Future<void> putSecret(String id, String kind, String? value);
   Future<void> removeSecret(String id);
 }
 
@@ -79,8 +80,11 @@ class SecureHostRepository implements HostRepository {
   }
 
   @override
-  Future<void> putSecret(String id, String kind, String value) async {
-    await _storage.write(key: 'secret.$id.$kind', value: value);
+  Future<void> putSecret(String id, String kind, String? value) {
+    final key = 'secret.$id.$kind';
+    return value == null
+        ? _storage.delete(key: key)
+        : _storage.write(key: key, value: value);
   }
 
   @override
@@ -134,8 +138,13 @@ class InMemoryHostRepository implements HostRepository {
   }
 
   @override
-  Future<void> putSecret(String id, String kind, String value) async {
-    _secrets['$id.$kind'] = value;
+  Future<void> putSecret(String id, String kind, String? value) async {
+    final key = '$id.$kind';
+    if (value == null) {
+      _secrets.remove(key);
+    } else {
+      _secrets[key] = value;
+    }
   }
 
   @override

@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:dartssh2/dartssh2.dart' show SSHAuthFailError;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -10,6 +11,11 @@ import 'package:littup/hosts/saved_host.dart';
 import 'package:littup/main.dart';
 import 'package:littup/ssh/ssh_connection.dart';
 import 'package:littup/ui/session_picker.dart';
+
+const authFailure =
+    'Falha na autenticação SSH. Confira a senha ou a chave privada.';
+const passwordLabel = 'Password (leave empty for key auth)';
+const keyLabel = 'Private key PEM (optional)';
 
 const savedHost = SavedHost(
   id: 'a',
@@ -65,7 +71,7 @@ class _Connector extends HostConnector {
     HostKeyStore? hostKeyStore,
   }) async {
     credentials.add(HostSecret(password: password, privateKey: privateKeyPem));
-    if (rejectConnection) throw StateError('SSH unavailable');
+    if (rejectConnection) throw SSHAuthFailError('Authentication rejected');
     final connection = _SshConnection();
     connections.add(connection);
     return ConnectResult(
@@ -178,21 +184,19 @@ void main() {
     expect(tester.widget<SwitchListTile>(find.byType(SwitchListTile)).value,
         isTrue);
     expect(
-      tester
-          .widget<TextFormField>(field('Password (leave empty for key auth)'))
-          .controller!
-          .text,
+      tester.widget<TextFormField>(field(passwordLabel)).controller!.text,
       'test-password',
     );
     expect(
-      tester
-          .widget<TextFormField>(field('Private key PEM (optional)'))
-          .controller!
-          .text,
-      'test-key',
+      tester.widget<TextFormField>(field(keyLabel)).controller!.text,
+      isEmpty,
     );
+    expect(
+        find.text('Chave salva. Cole outra para substituir.'), findsOneWidget);
+    expect(find.text('test-key'), findsNothing);
     await submit(tester);
     await returnToHosts(tester);
+    expect(connector.credentials.last.privateKey, 'test-key');
     final secret = await repo.getSecret(savedHost.id);
     expect(secret.password, 'test-password');
     expect(secret.privateKey, 'test-key');
@@ -216,6 +220,11 @@ void main() {
     connector.rejectConnection = true;
     await tapVisible(tester, find.text('Conectar'));
     expect(find.byType(SessionPicker), findsNothing);
+    expect(
+      find.descendant(
+          of: find.byType(BottomSheet), matching: find.text(authFailure)),
+      findsOneWidget,
+    );
     expect((await repo.getSecret(savedHost.id)).privateKey, 'test-key');
 
     connector.rejectConnection = false;
@@ -227,6 +236,65 @@ void main() {
     expect(secret.privateKey, isNull);
   });
 
+  testWidgets('retry after saved connection failure opens the same host', (
+    tester,
+  ) async {
+    await launch(tester);
+    connector.rejectConnection = true;
+    await tapVisible(tester, find.text(savedHost.name));
+    expect(find.text(authFailure), findsOneWidget);
+
+    await tapVisible(tester, find.text('Tentar de novo'));
+    expect(find.text('Editar máquina'), findsOneWidget);
+    expect(
+      tester
+          .widget<TextFormField>(field('Host (IP, tailnet IP or MagicDNS)'))
+          .controller!
+          .text,
+      savedHost.hostname,
+    );
+    await tester.enterText(field(passwordLabel), 'corrected-password');
+    connector.rejectConnection = false;
+    await submit(tester);
+    await returnToHosts(tester);
+    expect((await repo.list()).single.id, savedHost.id);
+    expect((await repo.getSecret(savedHost.id)).password, 'corrected-password');
+  });
+
+  testWidgets('switching between password and PEM removes unused credentials', (
+    tester,
+  ) async {
+    await repo.putSecret(savedHost.id, 'password', 'old-password');
+    await launch(tester, remember: false);
+    await editHost(tester);
+    await tester.enterText(field(passwordLabel), '');
+    await tester.enterText(field(keyLabel), 'replacement-key');
+    await submit(tester);
+    await returnToHosts(tester);
+    expect(connector.credentials.last.password, isNull);
+    expect(connector.credentials.last.privateKey, 'replacement-key');
+    var stored = await repo.getSecret(savedHost.id);
+    expect(stored.password, isNull);
+    expect(stored.privateKey, 'replacement-key');
+
+    await editHost(tester);
+    await tester.enterText(field(keyLabel), 'rotated-key');
+    await submit(tester);
+    await returnToHosts(tester);
+    expect(connector.credentials.last.privateKey, 'rotated-key');
+    expect((await repo.getSecret(savedHost.id)).privateKey, 'rotated-key');
+
+    await editHost(tester);
+    await tapVisible(tester, find.text('Remover chave salva'));
+    await tester.enterText(field(passwordLabel), 'replacement-password');
+    await submit(tester);
+    await returnToHosts(tester);
+    expect(connector.credentials.last.privateKey, isNull);
+    stored = await repo.getSecret(savedHost.id);
+    expect(stored.password, 'replacement-password');
+    expect(stored.privateKey, isNull);
+  });
+
   testWidgets('connecting without a secret updates the card, then new adds one',
       (
     tester,
@@ -234,8 +302,7 @@ void main() {
     await launch(tester, remember: false);
     await tapVisible(tester, find.text(savedHost.name));
     await tester.enterText(field('Port'), '2222');
-    await tester.enterText(
-        field('Password (leave empty for key auth)'), 'new-password');
+    await tester.enterText(field(passwordLabel), 'new-password');
     await tapVisible(tester, find.byType(SwitchListTile));
     await submit(tester);
     await returnToHosts(tester);

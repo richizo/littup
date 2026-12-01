@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:dartssh2/dartssh2.dart' show SSHAuthFailError, SSHKeyDecodeError;
 import 'package:flutter/material.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter/services.dart';
@@ -146,10 +147,18 @@ Future<TerminalBridge> _openPty(
   );
 }
 
+String _connectionErrorMessage(Object error) => switch (error) {
+  SSHAuthFailError() => 'Falha na autenticação SSH. Confira a senha ou a chave privada.',
+  SSHKeyDecodeError() || FormatException() || UnsupportedError() =>
+    'Confira o formato da chave privada PEM.',
+  TimeoutException() => 'A conexão demorou demais. Confira se a máquina está acessível.',
+  _ => 'Não foi possível conectar. Confira os dados da máquina e tente novamente.',
+};
+
 class _ConnectScreenState extends State<ConnectScreen> with WidgetsBindingObserver {
   bool _busy = false;
   bool _openingHost = false;
-  String? _error;
+  ({String message, VoidCallback retry})? _error;
   late final HostRepository _repo = widget.repository ?? SecureHostRepository();
   final ValueNotifier<List<SavedHost>> _hostsNotifier = ValueNotifier([]);
   final ProbeController _probes = ProbeController();
@@ -280,6 +289,14 @@ class _ConnectScreenState extends State<ConnectScreen> with WidgetsBindingObserv
         if (secret.privateKey case final key?) {
           await _repo.putSecret(saved.id, 'key', key);
         }
+        if (existing != null) {
+          if (secret.password == null) {
+            await _repo.putSecret(saved.id, 'password', null);
+          }
+          if (secret.privateKey == null) {
+            await _repo.putSecret(saved.id, 'key', null);
+          }
+        }
       } else if (remember == false && existing != null) {
         await _repo.removeSecret(saved.id);
       }
@@ -351,8 +368,6 @@ class _ConnectScreenState extends State<ConnectScreen> with WidgetsBindingObserv
           ),
         ),
       );
-    } catch (e) {
-      if (mounted) setState(() => _error = '$e');
     } finally {
       _activeHook?.stop();
       _activeHook = null;
@@ -433,8 +448,13 @@ class _ConnectScreenState extends State<ConnectScreen> with WidgetsBindingObserv
     HostSecret secret;
     try {
       secret = await _repo.getSecret(h.id);
-    } catch (e) {
-      if (mounted) setState(() => _error = '$e');
+    } catch (_) {
+      if (mounted) {
+        setState(() => _error = (
+          message: 'Não foi possível ler as credenciais da máquina.',
+          retry: () => _openSavedHost(h, edit: edit),
+        ));
+      }
       return;
     } finally {
       _openingHost = false;
@@ -453,11 +473,20 @@ class _ConnectScreenState extends State<ConnectScreen> with WidgetsBindingObserv
       await _newMachine(existing: h, secret: secret);
       return;
     }
-    await _connectWith(
-      host: SshHost(hostname: h.hostname, port: h.port, username: h.username),
-      secret: secret,
-      existing: h,
-    );
+    try {
+      await _connectWith(
+        host: SshHost(hostname: h.hostname, port: h.port, username: h.username),
+        secret: secret,
+        existing: h,
+      );
+    } catch (error) {
+      if (mounted) {
+        setState(() => _error = (
+          message: _connectionErrorMessage(error),
+          retry: () => _editHost(h),
+        ));
+      }
+    }
   }
 
   Future<void> _duplicateHost(SavedHost h) async {
@@ -561,9 +590,10 @@ class _ConnectScreenState extends State<ConnectScreen> with WidgetsBindingObserv
               },
             ),
             const SizedBox(height: 16),
-            if (_error != null)
-              _ErrorCard(message: _error!, onRetry: _newMachine),
-            if (_error != null) const SizedBox(height: 12),
+            if (_error case final error?) ...[
+              _ErrorCard(message: error.message, onRetry: error.retry),
+              const SizedBox(height: 12),
+            ],
             ValueListenableBuilder<List<SavedHost>>(
               valueListenable: _hostsNotifier,
               builder: (context, hosts, _) {
@@ -780,7 +810,10 @@ class _MachineFormState extends State<_MachineForm> {
     text: '${widget.existing?.port ?? 22}',
   );
   late final password = TextEditingController(text: widget.secret.password);
-  late final keyPem = TextEditingController(text: widget.secret.privateKey);
+  final keyPem = TextEditingController();
+  late final _hasSavedKey = widget.secret.privateKey?.isNotEmpty == true;
+  bool _useSavedKey = true;
+  String? _error;
   late final bool _initialRemember;
   late bool _remember = _initialRemember;
   bool _busy = false;
@@ -789,8 +822,7 @@ class _MachineFormState extends State<_MachineForm> {
   void initState() {
     super.initState();
     _initialRemember =
-        widget.secret.password?.isNotEmpty == true ||
-        widget.secret.privateKey?.isNotEmpty == true;
+        widget.secret.password?.isNotEmpty == true || _hasSavedKey;
   }
 
   @override
@@ -805,7 +837,12 @@ class _MachineFormState extends State<_MachineForm> {
 
   Future<void> _submit() async {
     if (_busy || !_form.currentState!.validate()) return;
-    setState(() => _busy = true);
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    final replacementKey = keyPem.text.trim();
     try {
       await widget.onConnect(
         SshHost(
@@ -815,10 +852,16 @@ class _MachineFormState extends State<_MachineForm> {
         ),
         HostSecret(
           password: password.text.isEmpty ? null : password.text,
-          privateKey: keyPem.text.isEmpty ? null : keyPem.text,
+          privateKey: replacementKey.isNotEmpty
+              ? replacementKey
+              : (_hasSavedKey && _useSavedKey
+                    ? widget.secret.privateKey
+                    : null),
         ),
         _remember ? true : (_initialRemember ? false : null),
       );
+    } catch (error) {
+      if (mounted) setState(() => _error = _connectionErrorMessage(error));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -906,11 +949,28 @@ class _MachineFormState extends State<_MachineForm> {
                 fontFamily: 'JetBrains Mono',
                 fontSize: 12,
               ),
-              decoration: const InputDecoration(
+              autocorrect: false,
+              enableSuggestions: false,
+              onChanged: _hasSavedKey ? (_) => setState(() {}) : null,
+              decoration: InputDecoration(
                 labelText: 'Private key PEM (optional)',
                 alignLabelWithHint: true,
+                helperText: _hasSavedKey && keyPem.text.trim().isEmpty
+                    ? (_useSavedKey
+                          ? 'Chave salva. Cole outra para substituir.'
+                          : 'A chave salva será removida ao conectar.')
+                    : null,
               ),
             ),
+            if (_hasSavedKey && keyPem.text.trim().isEmpty)
+              TextButton(
+                onPressed: _busy
+                    ? null
+                    : () => setState(() => _useSavedKey = !_useSavedKey),
+                child: Text(
+                  _useSavedKey ? 'Remover chave salva' : 'Manter chave salva',
+                ),
+              ),
             SwitchListTile(
               title: const Text(
                 'Lembrar credenciais neste aparelho',
@@ -921,6 +981,11 @@ class _MachineFormState extends State<_MachineForm> {
                   ? null
                   : (value) => setState(() => _remember = value),
             ),
+            if (_error case final error?)
+              Semantics(
+                liveRegion: true,
+                child: Text(error, style: TextStyle(color: c.danger)),
+              ),
             const SizedBox(height: 8),
             SizedBox(
               height: 44,
