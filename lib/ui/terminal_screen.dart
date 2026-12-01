@@ -300,23 +300,25 @@ class _TerminalScreenState extends State<TerminalScreen> {
                     child: GestureDetector(
                       behavior: HitTestBehavior.opaque,
                       onScaleStart: (_) => _baseScale = _scale,
-                      onScaleUpdate: (d) => setState(
-                        () => _scale = (_baseScale * d.scale).clamp(0.6, 2.5),
-                      ),
-                      onHorizontalDragEnd: (d) {
-                        final v = d.primaryVelocity ?? 0;
-                        if (v < -200) {
-                          _chord([0x6E]);
-                        } else if (v > 200) {
-                          _chord([0x70]);
-                        }
-                      },
-                      onVerticalDragEnd: (d) {
-                        final v = d.primaryVelocity ?? 0;
-                        if (v < -200) {
-                          _chord([0x6A]);
-                        } else if (v > 200) {
-                          _chord([0x6B]);
+                      onScaleUpdate: (d) {
+                        if (d.scale != 1.0) {
+                          setState(() => _scale = (_baseScale * d.scale).clamp(0.6, 2.5));
+                        } else {
+                          final dx = d.focalPointDelta.dx;
+                          final dy = d.focalPointDelta.dy;
+                          if (dx.abs() > 40) {
+                            if (dx < 0) {
+                              _chord([0x6E]);
+                            } else {
+                              _chord([0x70]);
+                            }
+                          } else if (dy.abs() > 40) {
+                            if (dy < 0) {
+                              _chord([0x6A]);
+                            } else {
+                              _chord([0x6B]);
+                            }
+                          }
                         }
                       },
                       child: Row(
@@ -351,57 +353,46 @@ class _TerminalScreenState extends State<TerminalScreen> {
                 ),
               ),
             ),
-            KeyRow(
-              ctrlArmed: _ctrlArmed,
-              ctrlLocked: _ctrlLocked,
-              onKey: _key,
-              onChar: _char,
-              onCtrlTap: () {
-                HapticFeedback.selectionClick();
-                setState(() {
-                  if (_ctrlLocked) {
-                    _ctrlLocked = false;
-                    _ctrlArmed = false;
-                  } else {
-                    _ctrlArmed = !_ctrlArmed;
-                  }
-                });
-              },
-              onCtrlDoubleTap: () => setState(() => _ctrlLocked = !_ctrlLocked),
-              onRepeatStart: _repeatStart,
-              onRepeatStop: _repeatStop,
-            ),
-            SizedBox(
-              height: 48,
-              child: ListView(
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.symmetric(horizontal: 8),
-                children: [
-                  _KeyButton(label: 'esc', onTap: () => _bridge?.write([0x1B])),
-                  _KeyButton(label: 'tab', onTap: () => _bridge?.write([0x09])),
-                  _KeyButton(label: 'ctrl', onTap: () => _bridge?.write([0x02])),
-                  _KeyButton(label: '↑', onTap: () => _bridge?.write([0x1B, 0x5B, 0x41])),
-                  _KeyButton(label: '↓', onTap: () => _bridge?.write([0x1B, 0x5B, 0x42])),
-                  GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: () {
+            Row(
+              children: [
+                Expanded(
+                  child: KeyRow(
+                    ctrlArmed: _ctrlArmed,
+                    ctrlLocked: _ctrlLocked,
+                    onKey: _key,
+                    onChar: _char,
+                    onCtrlTap: () {
                       HapticFeedback.selectionClick();
-                      setState(() => _showChords = !_showChords);
+                      setState(() {
+                        if (_ctrlLocked) {
+                          _ctrlLocked = false;
+                          _ctrlArmed = false;
+                        } else {
+                          _ctrlArmed = !_ctrlArmed;
+                        }
+                      });
                     },
-                    child: Container(
-                      margin: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
-                      constraints: const BoxConstraints(minHeight: 40, minWidth: 44),
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        color: c.accent,
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: Text('⌃B', style: TextStyle(fontFamily: 'JetBrains Mono', fontSize: 13, fontWeight: FontWeight.w700, color: c.onAccent)),
-                    ),
+                    onCtrlDoubleTap: () => setState(() => _ctrlLocked = !_ctrlLocked),
+                    onRepeatStart: _repeatStart,
+                    onRepeatStop: _repeatStop,
                   ),
-                ],
-              ),
+                ),
+                GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () {
+                    HapticFeedback.selectionClick();
+                    setState(() => _showChords = !_showChords);
+                  },
+                  child: Container(
+                    margin: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    constraints: const BoxConstraints(minHeight: 36, minWidth: 44),
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(color: c.accent, borderRadius: BorderRadius.circular(10)),
+                    child: Text('⌃B', style: TextStyle(fontFamily: 'JetBrains Mono', fontSize: 13, fontWeight: FontWeight.w700, color: c.onAccent)),
+                  ),
+                ),
+              ],
             ),
             AnimatedSize(
               duration: const Duration(milliseconds: 180),
@@ -463,36 +454,6 @@ class _TerminalScreenState extends State<TerminalScreen> {
             ),
           ],
         ),
-      ),
-    );
-  }
-}
-
-class _KeyButton extends StatelessWidget {
-  final String label;
-  final VoidCallback onTap;
-  const _KeyButton({required this.label, required this.onTap});
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.lc;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: () {
-        HapticFeedback.selectionClick();
-        onTap();
-      },
-      child: Container(
-        margin: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
-        padding: const EdgeInsets.symmetric(horizontal: 12),
-        constraints: const BoxConstraints(minHeight: 40, minWidth: 44),
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: c.surfaceHigh,
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: c.border, width: 1),
-        ),
-        child: Text(label, style: TextStyle(fontFamily: 'JetBrains Mono', fontSize: 12, color: c.text)),
       ),
     );
   }
