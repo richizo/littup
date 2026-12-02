@@ -1,7 +1,7 @@
 # littup
 
 [![Bitrise](https://app.bitrise.io/app/60b30497-18a3-48a5-89c3-66475f5283ba/status.svg)](https://app.bitrise.io/app/60b30497-18a3-48a5-89c3-66475f5283ba)
-[![OpenSSF Scorecard](https://api.securityscorecards.dev/projects/github.com/richizo/littup/badge)](https://securityscorecards.dev/richizo/littup)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/richizo/littup/badge)](https://scorecard.dev/viewer/?uri=github.com/richizo/littup)
 [![CodeQL](https://github.com/richizo/littup/actions/workflows/codeql.yml/badge.svg?event=push)](https://github.com/richizo/littup/actions/workflows/codeql.yml)
 
 <div align="center">
