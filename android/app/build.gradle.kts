@@ -31,11 +31,18 @@ android {
         versionName = flutter.versionName
     }
 
+    signingConfigs {
+        create("release") {
+            storeFile = providers.gradleProperty("littupStoreFile").orNull?.let { file(it) }
+            storePassword = providers.gradleProperty("littupStorePassword").orNull
+            keyAlias = providers.gradleProperty("littupKeyAlias").orNull
+            keyPassword = providers.gradleProperty("littupKeyPassword").orNull
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName("release")
         }
     }
 }
