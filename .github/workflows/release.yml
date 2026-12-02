@@ -4,16 +4,17 @@ on:
   push:
     tags:
       - 'v*'
-  workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
   release:
-    name: Build and release AAB
+    name: Build and stage Android APK
     permissions:
       contents: write
+      id-token: write
+      attestations: write
     runs-on: ubuntu-latest
     timeout-minutes: 60
 
@@ -40,29 +41,48 @@ jobs:
       - name: Install dependencies
         run: flutter pub get
 
-      - name: Restore Android keystore
-        uses: timheuer/base64-to-file@dfa5a5dd38803cb4f5c3a081eeb28e8362d43e9c # v2
+      - name: Restore Gradle dependencies
+        uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6
         with:
-          fileName: android.keystore
-          fileDir: android/app
-          encodedString: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          cache-read-only: true
 
-      - name: Create key.properties
+      - name: Build signed APK
+        shell: bash
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ORG_GRADLE_PROJECT_littupStoreFile: ${{ runner.temp }}/littup-release.jks
+          ORG_GRADLE_PROJECT_littupStorePassword: ${{ secrets.KEYSTORE_PASSWORD }}
+          ORG_GRADLE_PROJECT_littupKeyAlias: ${{ secrets.KEY_ALIAS }}
+          ORG_GRADLE_PROJECT_littupKeyPassword: ${{ secrets.KEY_PASSWORD }}
         run: |
-          cat > android/key.properties <<EOF
-          storePassword=${{ secrets.KEYSTORE_PASSWORD }}
-          keyPassword=${{ secrets.KEY_PASSWORD }}
-          keyAlias=${{ secrets.KEY_ALIAS }}
-          storeFile=android.keystore
-          EOF
+          : "${ANDROID_KEYSTORE_BASE64:?Missing Android keystore}"
+          : "${ORG_GRADLE_PROJECT_littupStorePassword:?Missing keystore password}"
+          : "${ORG_GRADLE_PROJECT_littupKeyAlias:?Missing key alias}"
+          : "${ORG_GRADLE_PROJECT_littupKeyPassword:?Missing key password}"
+          umask 077
+          trap 'rm -- "$ORG_GRADLE_PROJECT_littupStoreFile"' EXIT
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$ORG_GRADLE_PROJECT_littupStoreFile"
+          flutter build apk --release
 
-      - name: Build release AAB
-        run: flutter build appbundle --release
+      - name: Attest APK provenance
+        id: attest
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4
+        with:
+          subject-path: build/app/outputs/flutter-apk/app-release.apk
 
-      - name: Create GitHub Release
+      - name: Prepare release assets
+        env:
+          BUNDLE_PATH: ${{ steps.attest.outputs.bundle-path }}
+        run: cp "$BUNDLE_PATH" build/app/outputs/flutter-apk/app-release.apk.intoto.jsonl
+
+      - name: Create draft GitHub Release
         uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
         with:
-          files: build/app/outputs/bundle/release/*.aab
+          draft: true
           tag_name: ${{ github.ref_name }}
           name: littup ${{ github.ref_name }}
           generate_release_notes: true
+          fail_on_unmatched_files: true
+          files: |
+            build/app/outputs/flutter-apk/app-release.apk
+            build/app/outputs/flutter-apk/app-release.apk.intoto.jsonl
