@@ -6,48 +6,65 @@ import 'package:littup/ui/widgets/cockpit.dart';
 
 /// "Agentes": machine pill, Segmented Herdr/Shell, stat counters,
 /// LittCard per running session. Empty state shows `herdr` command.
-class SessionPicker extends StatelessWidget {
+class SessionPicker extends StatefulWidget {
   final List<HerdrSessionInfo> sessions;
+  final ValueNotifier<List<HerdrWorkspaceInfo>>? liveWorkspaces;
   final List<HerdrWorkspaceInfo> workspaces;
   final void Function(HerdrWorkspaceInfo workspace)? onOpenWorkspace;
   final Future<void> Function(String? sessionName) onAttach;
   final Future<void> Function()? onShell;
   final String hostLabel;
-  final String latency;
+  final String? latency;
+  final AgentState probeState;
 
   const SessionPicker({
     super.key,
     required this.sessions,
     this.workspaces = const [],
+    this.liveWorkspaces,
     this.onOpenWorkspace,
     required this.onAttach,
     this.onShell,
-    this.hostLabel = 'desktop-home',
-    this.latency = '12ms',
+    required this.hostLabel,
+    this.latency,
+    this.probeState = AgentState.online,
   });
 
-  int _count(HerdrAgentState s) => workspaces.where((w) => w.state == s).length;
+  @override
+  State<SessionPicker> createState() => _SessionPickerState();
+}
+
+class _SessionPickerState extends State<SessionPicker> {
+  int _tab = 0;
+  late final ValueNotifier<List<HerdrWorkspaceInfo>> _fallbackNotifier = ValueNotifier(widget.workspaces);
+
+  List<HerdrSessionInfo> get sessions => widget.sessions;
+  ValueNotifier<List<HerdrWorkspaceInfo>>? get _live => widget.liveWorkspaces;
+  List<HerdrWorkspaceInfo> get workspaces => widget.workspaces;
+  void Function(HerdrWorkspaceInfo)? get onOpenWorkspace => widget.onOpenWorkspace;
+  Future<void> Function(String?)? get onAttach => widget.onAttach;
+  Future<void> Function()? get onShell => widget.onShell;
+  String get hostLabel => widget.hostLabel;
+  String? get latency => widget.latency;
+  AgentState get probeState => widget.probeState;
+
 
   @override
   Widget build(BuildContext context) {
     final c = context.lc;
-    return DefaultTabController(
-      length: 2,
-      child: Builder(
-        builder: (context) {
-          final tab = DefaultTabController.of(context);
-          return Scaffold(
+    return Scaffold(
             appBar: AppBar(
               leading: const BackButton(),
               title: Row(
                 children: [
-                  const StatusLed(state: AgentState.working),
+                  StatusLed(state: probeState),
                   Text(hostLabel, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
                   const SizedBox(width: 8),
-                  Text(
-                    latency,
-                    style: TextStyle(fontFamily: 'JetBrains Mono', fontSize: 10.5, color: c.textDim),
-                  ),
+                  if (latency != null)
+                    Text(
+                      latency!,
+                      style: TextStyle(fontFamily: 'JetBrains Mono', fontSize: 10.5, color: c.textDim),
+                    ),
                 ],
               ),
             ),
@@ -57,42 +74,45 @@ class SessionPicker extends StatelessWidget {
                 children: [
                   const Text('Agentes', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700, letterSpacing: -0.66)),
                   const SizedBox(height: 12),
-                  ListenableBuilder(
-                    listenable: tab,
-                    builder: (context, _) => Segmented(
-                      options: const ['Herdr', 'Shell'],
-                      selected: tab.index,
-                      onSelected: (i) => tab.animateTo(i),
-                    ),
+                  Segmented(
+                    options: const ['Herdr', 'Shell'],
+                    selected: _tab,
+                    onSelected: (i) => setState(() => _tab = i),
                   ),
                   const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      Expanded(child: StatCounter(count: _count(HerdrAgentState.blocked), label: 'bloqueado', state: AgentState.blocked)),
-                      const SizedBox(width: 8),
-                      Expanded(child: StatCounter(count: _count(HerdrAgentState.working), label: 'rodando', state: AgentState.working)),
-                      const SizedBox(width: 8),
-                      Expanded(child: StatCounter(count: _count(HerdrAgentState.done), label: 'prontos', state: AgentState.done)),
-                    ],
+                  ValueListenableBuilder<List<HerdrWorkspaceInfo>>(
+                    valueListenable: _live ?? _fallbackNotifier,
+                    builder: (context, live, _) {
+                      int cnt(HerdrAgentState s) => live.where((w) => w.state == s).length;
+                      return Row(
+                        children: [
+                          Expanded(child: StatCounter(count: cnt(HerdrAgentState.blocked), label: 'bloqueado', state: AgentState.blocked)),
+                          const SizedBox(width: 8),
+                          Expanded(child: StatCounter(count: cnt(HerdrAgentState.working), label: 'rodando', state: AgentState.working)),
+                          const SizedBox(width: 8),
+                          Expanded(child: StatCounter(count: cnt(HerdrAgentState.done), label: 'prontos', state: AgentState.done)),
+                        ],
+                      );
+                    },
                   ),
                   const SizedBox(height: 12),
-                  SizedBox(
-                    height: 260,
-                    child: TabBarView(
-                      controller: tab,
-                      children: [
-                        _HerdrTab(sessions: sessions, workspaces: workspaces, onAttach: onAttach, onOpenWorkspace: onOpenWorkspace),
-                        _ShellTab(onShell: onShell ?? () => onAttach(null)),
-                      ],
-                    ),
-                  ),
+                  if (_tab == 0)
+                    ValueListenableBuilder<List<HerdrWorkspaceInfo>>(
+                      valueListenable: _live ?? ValueNotifier(workspaces),
+                      builder: (context, live, _) => _HerdrTab(
+                        sessions: sessions,
+                        workspaces: live,
+                        onAttach: onAttach!,
+                        onOpenWorkspace: onOpenWorkspace,
+                        onShell: onShell,
+                      ),
+                    )
+                  else
+                    _ShellTab(onShell: onShell ?? () => onAttach!(null)),
                 ],
               ),
             ),
           );
-        },
-      ),
-    );
   }
 }
 
@@ -102,7 +122,8 @@ class _HerdrTab extends StatelessWidget {
   final Future<void> Function(String? sessionName) onAttach;
   final void Function(HerdrWorkspaceInfo workspace)? onOpenWorkspace;
 
-  const _HerdrTab({required this.sessions, required this.workspaces, required this.onAttach, this.onOpenWorkspace});
+  const _HerdrTab({required this.sessions, required this.workspaces, required this.onAttach, this.onOpenWorkspace, this.onShell});
+  final Future<void> Function()? onShell;
 
   @override
   Widget build(BuildContext context) {
@@ -127,7 +148,10 @@ class _HerdrTab extends StatelessWidget {
             SizedBox(
               height: 44,
               width: double.infinity,
-              child: OutlinedButton(onPressed: () {}, child: const Text('Abrir shell')),
+              child: OutlinedButton(
+                onPressed: onShell,
+                child: const Text('Abrir shell'),
+              ),
             ),
           ],
         ),

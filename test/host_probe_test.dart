@@ -30,7 +30,7 @@ void main() {
       'nope',
       22,
       connector: (host, port, {Duration? timeout}) async {
-        throw SocketException('fail');
+        throw const SocketException('fail');
       },
     );
     expect(latency, isNull);
@@ -49,9 +49,18 @@ void main() {
     expect(latency, isNull);
   });
 
-  test('looksLikeMagicDns', () {
+  test('looksLikeTailscale', () {
+    expect(looksLikeTailscale('dev.tailnet.ts.net'), isTrue);
+    expect(looksLikeTailscale('100.101.4.22'), isTrue);
+    expect(looksLikeTailscale('100.128.0.1'), isFalse);
+    expect(looksLikeTailscale('192.168.1.5'), isFalse);
+    expect(looksLikeTailscale('example.com'), isFalse);
+  });
+
+  test('looksLikeMagicDns alias', () {
     expect(looksLikeMagicDns('host.ts.net'), isTrue);
-    expect(looksLikeMagicDns('192.168.1.1'), isTrue);
+    expect(looksLikeMagicDns('100.101.4.22'), isTrue);
+    expect(looksLikeMagicDns('192.168.1.5'), isFalse);
     expect(looksLikeMagicDns('localhost'), isFalse);
   });
 

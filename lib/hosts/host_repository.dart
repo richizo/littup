@@ -10,12 +10,19 @@ abstract class HostRepository {
   Future<void> remove(String id);
 
   /// Secrets are never logged. Stored only when the user opts in.
-  Future<String?> getSecret(String id);
-  Future<void> putSecret(String id, String kind, String value);
+  Future<HostSecret> getSecret(String id);
+  /// Sets one credential, or deletes that credential when [value] is null.
+  Future<void> putSecret(String id, String kind, String? value);
   Future<void> removeSecret(String id);
 }
 
-/// Secrets stored under 'secret.<id>.<kind>' keys.
+/// Secrets stored under `secret.<id>.<kind>` keys.
+class HostSecret {
+  final String? password;
+  final String? privateKey;
+  const HostSecret({this.password, this.privateKey});
+}
+
 class SecureHostRepository implements HostRepository {
   final FlutterSecureStorage _storage;
   SecureHostRepository([FlutterSecureStorage? storage])
@@ -66,15 +73,18 @@ class SecureHostRepository implements HostRepository {
   }
 
   @override
-  Future<String?> getSecret(String id) async {
+  Future<HostSecret> getSecret(String id) async {
     final password = await _storage.read(key: 'secret.$id.password');
-    if (password != null) return password;
-    return await _storage.read(key: 'secret.$id.key');
+    final key = await _storage.read(key: 'secret.$id.key');
+    return HostSecret(password: password, privateKey: key);
   }
 
   @override
-  Future<void> putSecret(String id, String kind, String value) async {
-    await _storage.write(key: 'secret.$id.$kind', value: value);
+  Future<void> putSecret(String id, String kind, String? value) {
+    final key = 'secret.$id.$kind';
+    return value == null
+        ? _storage.delete(key: key)
+        : _storage.write(key: key, value: value);
   }
 
   @override
@@ -121,15 +131,24 @@ class InMemoryHostRepository implements HostRepository {
   }
 
   @override
-  Future<String?> getSecret(String id) async => _secrets[id];
+  Future<HostSecret> getSecret(String id) async {
+    final password = _secrets['$id.password'];
+    final key = _secrets['$id.key'];
+    return HostSecret(password: password, privateKey: key);
+  }
 
   @override
-  Future<void> putSecret(String id, String kind, String value) async {
-    _secrets[id] = value;
+  Future<void> putSecret(String id, String kind, String? value) async {
+    final key = '$id.$kind';
+    if (value == null) {
+      _secrets.remove(key);
+    } else {
+      _secrets[key] = value;
+    }
   }
 
   @override
   Future<void> removeSecret(String id) async {
-    _secrets.remove(id);
+    _secrets.removeWhere((k, _) => k.startsWith('$id.'));
   }
 }

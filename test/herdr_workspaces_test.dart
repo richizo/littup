@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:littup/herdr/herdr_service.dart';
@@ -18,6 +20,23 @@ void main() {
     expect(workspaces[1].state, HerdrAgentState.working);
     expect(workspaces[2].state, HerdrAgentState.done);
     expect(workspaces[2].tabCount, 1);
+  });
+
+  test('parseWorkspacesJson preserves input order within equal states', () {
+    final items = [
+      for (var i = 39; i >= 0; i--)
+        {
+          'workspace_id': 'w$i',
+          'label': 'Workspace $i',
+          'agent_status': i.isEven ? 'blocked' : 'working',
+        },
+    ];
+    final workspaces = parseWorkspacesJson(jsonEncode({'workspaces': items}));
+
+    expect(workspaces.map((workspace) => workspace.id), [
+      for (var i = 38; i >= 0; i -= 2) 'w$i',
+      for (var i = 39; i >= 1; i -= 2) 'w$i',
+    ]);
   });
 
   test('agentStateFromHerdr mapping', () {

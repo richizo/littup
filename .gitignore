@@ -11,3 +11,4 @@ android/app/debug
 android/app/profile
 android/app/release
 *.log
+.flutter-plugins-dependencies

@@ -48,7 +48,7 @@ List<HerdrSessionInfo> parseSessionsJson(String raw) {
   final sessions = decoded['sessions'];
   if (sessions == null) return const [];
   if (sessions is! List) {
-    throw FormatException('Expected "sessions" array');
+    throw const FormatException('Expected "sessions" array');
   }
   final result = <HerdrSessionInfo>[];
   for (final e in sessions) {
@@ -120,15 +120,21 @@ List<HerdrWorkspaceInfo> parseWorkspacesJson(String raw) {
   final workspaces = result is Map ? result['workspaces'] : null;
   final items = workspaces ?? decoded['workspaces'] ?? decoded['sessions'];
   if (items == null) return const [];
-  if (items is! List) throw FormatException('Expected workspaces array');
+  if (items is! List) throw const FormatException('Expected workspaces array');
   final list = <HerdrWorkspaceInfo>[];
   for (final e in items) {
-    if (e is! Map) throw FormatException('Workspace entry is not an object');
+    if (e is! Map) throw const FormatException('Workspace entry is not an object');
     list.add(HerdrWorkspaceInfo.fromJson(Map<String, dynamic>.from(e)));
   }
-  // Blocked first, then working, done, unknown.
-  list.sort((a, b) => a.state.index.compareTo(b.state.index));
-  return list;
+  // Blocked first, then working, done, unknown. Decorate with the
+  // original index to keep ties in input order (stable sort).
+  final decorated = list.indexed.toList()
+    ..sort((a, b) {
+      final cmp = a.$2.state.index.compareTo(b.$2.state.index);
+      if (cmp != 0) return cmp;
+      return a.$1.compareTo(b.$1);
+    });
+  return decorated.map((e) => e.$2).toList();
 }
 
 class HerdrPrefix {
@@ -222,7 +228,6 @@ class HerdrClient {
 
   Future<List<HerdrSessionInfo>> listRunning() async {
     String? out;
-    Object? lastError;
     for (final path in fallbackPaths) {
       try {
         final cmd = path == 'herdr'
@@ -230,31 +235,35 @@ class HerdrClient {
             : '$path session list --json';
         out = await connection.execute(cmd);
         break;
-      } catch (e) {
-        lastError = e;
+      } catch (_) {
+        // Try the next standard installation path.
       }
     }
     if (out == null) {
       throw HerdrException(
-        'Herdr detection failed ($lastError). Check that herdr is on the '
-        'non-interactive SSH PATH (~/.local/bin is common).',
+        'O SSH conectou, mas não foi possível detectar o Herdr. Confira se o comando '
+        'herdr está no PATH do SSH não interativo. Verifique se ~/.local/bin '
+        'está no PATH, caso o Herdr esteja instalado ali.',
       );
     }
     try {
       return runningSessions(out);
-    } on FormatException catch (e) {
-      throw HerdrException('Unexpected herdr output: $e');
+    } on FormatException {
+      throw HerdrException(
+        'O SSH conectou, mas o Herdr retornou uma lista de sessões inválida.',
+      );
     }
   }
 
   /// Lists workspaces with agent states via the socket API.
-  Future<List<HerdrWorkspaceInfo>> listWorkspaces(String sessionName) async {
-    // Never interpolate untrusted text; allowlist will be enforced by caller.
+  /// `herdr workspace list` has no --session flag in Herdr 0.9.5
+  /// (see ARCHITECTURE.md), so only the default session is queried.
+  Future<List<HerdrWorkspaceInfo>> listWorkspaces() async {
     final out = await connection.execute('herdr workspace list');
     try {
       return parseWorkspacesJson(out);
-    } on FormatException catch (e) {
-      throw HerdrException('Unexpected workspace output: $e');
+    } on FormatException {
+      throw HerdrException('O Herdr retornou uma lista de workspaces inválida.');
     }
   }
 

@@ -98,7 +98,7 @@ class SshConnection {
   SshConnection._(this.host, this._client);
 
   /// Connects with TOFU host-key pinning: first connect stores the
-  /// fingerprint; changes abort before authentication succeeds.
+  /// fingerprint; changes abort with [HostKeyMismatchError] before authentication.
   /// [onHostKeyMismatch] is called before aborting so the UI can show
   /// pinned-vs-presented fingerprints; its return is ignored and the
   /// connection always aborts on mismatch (never auto-accepts).
@@ -117,6 +117,7 @@ class SshConnection {
       timeout: const Duration(seconds: 15),
     );
     SSHClient? client;
+    HostKeyMismatchError? mismatch;
     try {
       final identities = <SSHIdentity>[];
       if (privateKeyPem != null && privateKeyPem.isNotEmpty) {
@@ -138,6 +139,11 @@ class SshConnection {
             return true;
           }
           if (pinned == presented) return true;
+          mismatch = HostKeyMismatchError(
+            hostKey: hostKey,
+            presented: presented,
+            pinned: pinned,
+          );
           if (onHostKeyMismatch != null) {
             await onHostKeyMismatch(presented, pinned);
           }
@@ -149,13 +155,16 @@ class SshConnection {
       );
       await client.authenticated;
       return SshConnection._(host, client);
-    } catch (_) {
+    } catch (_, stackTrace) {
       try {
         await client?.close();
       } catch (_) {}
       try {
         socket.destroy();
       } catch (_) {}
+      if (mismatch case final error?) {
+        Error.throwWithStackTrace(error, stackTrace);
+      }
       rethrow;
     }
   }

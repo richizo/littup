@@ -54,8 +54,13 @@ class ProbeController {
 
   Future<void> _probe(SavedHost h) async {
     final notifier = stateFor(h.id);
-    notifier.value = const ProbeState(ProbeStatus.checking);
+    if (notifier.value.status == ProbeStatus.online || notifier.value.status == ProbeStatus.offline) {
+      // keep last result until the new one arrives
+    } else {
+      notifier.value = const ProbeState(ProbeStatus.checking);
+    }
     final latency = await probeTcp(h.hostname, h.port);
+    if (states[h.id] != notifier) return;
     if (latency == null) {
       notifier.value = const ProbeState(ProbeStatus.offline);
     } else {
@@ -71,8 +76,15 @@ class ProbeController {
   }
 }
 
-/// Guesses whether a failing host is likely MagicDNS/Tailscale.
-bool looksLikeMagicDns(String hostname) {
+/// True for MagicDNS names (.ts.net) or Tailnet IPv4 (100.64.0.0/10).
+bool looksLikeTailscale(String hostname) {
   final h = hostname.toLowerCase();
-  return h.endsWith('.ts.net') || h.contains('.');
+  if (h.endsWith('.ts.net')) return true;
+  final parts = h.split('.');
+  if (parts.length != 4) return false;
+  final o = parts.map(int.tryParse).toList();
+  if (o.any((v) => v == null || v < 0 || v > 255)) return false;
+  return o[0] == 100 && o[1]! >= 64 && o[1]! <= 127;
 }
+
+bool looksLikeMagicDns(String hostname) => looksLikeTailscale(hostname);

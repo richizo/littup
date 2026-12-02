@@ -423,7 +423,12 @@ class KeyRow extends StatelessWidget {
               decoration: BoxDecoration(
                 color: ctrlArmed || ctrlLocked ? c.accent : c.surfaceHigh,
                 borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: c.border, width: 1),
+                border: Border(
+                  bottom: ctrlLocked ? BorderSide(color: c.accent, width: 2) : BorderSide.none,
+                  left: BorderSide(color: c.border, width: 1),
+                  right: BorderSide(color: c.border, width: 1),
+                  top: BorderSide(color: c.border, width: 1),
+                ),
               ),
               child: Text(
                 ctrlLocked ? 'CTRL' : 'ctrl',
