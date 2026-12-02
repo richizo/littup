@@ -49,6 +49,9 @@ jobs:
       - name: Install dependencies
         run: flutter pub get
 
+      - name: Restore Gradle dependencies
+        uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6
+
       - name: Initialize CodeQL
         uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
@@ -56,10 +59,33 @@ jobs:
           build-mode: manual
 
       - name: Build Android (manual)
+        shell: bash
+        working-directory: android
         run: |
-          set -e
-          cd android
-          ./gradlew :app:compileDebugKotlin --no-daemon -q || ./gradlew assembleDebug --no-daemon -q
+          build_log="$RUNNER_TEMP/codeql-gradle-build.log"
+          task=:app:compileDebugKotlin
+          retry_count=0
+
+          while true; do
+            # CodeQL must observe compilation even when dependencies are cached.
+            if ./gradlew "$task" --no-daemon --no-build-cache --console=plain -q 2>&1 | tee "$build_log"; then
+              exit 0
+            fi
+
+            if grep -Fq 'Received status code 429' "$build_log"; then
+              if (( retry_count >= 2 )); then
+                exit 1
+              fi
+              retry_count=$((retry_count + 1))
+              delay=$((30 * retry_count))
+              printf 'Dependency repository rate limited Gradle. Retrying in %s seconds.\n' "$delay"
+              sleep "$delay"
+            elif [[ "$task" == :app:compileDebugKotlin ]]; then
+              task=assembleDebug
+            else
+              exit 1
+            fi
+          done
 
       - name: Perform CodeQL Analysis
         uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
