@@ -10,11 +10,16 @@ String deepLinkToCommand(Uri uri, List<HerdrSessionInfo> allowed) {
   if (uri.scheme != 'littup' || uri.host != 'herdr') {
     throw FormatException('Invalid deep link: $uri');
   }
-  final workspace = uri.queryParameters['workspace'];
-  if (workspace != null && workspace.isEmpty) {
+  final parameters = uri.queryParametersAll;
+  final workspaces = parameters['workspace'];
+  final sessions = parameters['session'];
+  if ((workspaces?.length ?? 0) > 1 || (sessions?.length ?? 0) > 1) {
+    throw const FormatException('Duplicate workspace or session parameter');
+  }
+  if (workspaces?.single.isEmpty == true) {
     throw const FormatException('Invalid workspace id');
   }
-  final session = uri.queryParameters['session'];
+  final session = sessions?.single;
   // Reuse allowlist + charset validation; workspace is informational
   // (Herdr navigates within the session; no separate API needed).
   return HerdrClient.buildAttachCommand(session, allowed);

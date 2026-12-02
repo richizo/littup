@@ -1,6 +1,7 @@
 # littup
 
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/richizo/littup/badge)](https://scorecard.dev/viewer/?uri=github.com/richizo/littup)
+[![OpenSSF Best Practices](https://www.bestpractices.dev/projects/17372/badge)](https://www.bestpractices.dev/projects/17372)
 [![CodeQL](https://github.com/richizo/littup/actions/workflows/codeql.yml/badge.svg?event=push)](https://github.com/richizo/littup/actions/workflows/codeql.yml)
 
 <div align="center">
@@ -12,6 +13,9 @@
 Android-only (Flutter) client to connect to a [Herdr](https://herdr.dev)
 agent multiplexer running on your own machine. Inspired by the
 Moshi + Herdr workflow, released as free software (MIT).
+
+[Download the latest Android APK](https://github.com/richizo/littup/releases/latest/download/app-release.apk)
+or see [how to contribute](CONTRIBUTING.md).
 
 ## Screenshots
 
