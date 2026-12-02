@@ -24,12 +24,18 @@ class HerdrSessionInfo {
     if (name is! String || name.isEmpty) {
       throw FormatException('Session missing name: $json');
     }
+    final isDefault = json['default'];
+    final running = json['running'];
+    if ((isDefault != null && isDefault is! bool) ||
+        (running != null && running is! bool)) {
+      throw const FormatException('Session flags must be booleans');
+    }
     final sessionDir = json['session_dir'];
     final socketPath = json['socket_path'];
     return HerdrSessionInfo(
       name: name,
-      isDefault: (json['default'] as bool?) ?? false,
-      running: (json['running'] as bool?) ?? false,
+      isDefault: isDefault == true,
+      running: running == true,
       sessionDir: sessionDir is String ? sessionDir : null,
       socketPath: socketPath is String ? socketPath : null,
     );
@@ -99,6 +105,9 @@ class HerdrWorkspaceInfo {
     final status = json['agent_status'];
     if (id is! String || label is! String) {
       throw FormatException('Workspace missing id/label: $json');
+    }
+    if (tabs is num && !tabs.isFinite) {
+      throw const FormatException('Workspace tab count must be finite');
     }
     return HerdrWorkspaceInfo(
       id: id,

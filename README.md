@@ -13,6 +13,9 @@ Android-only (Flutter) client to connect to a [Herdr](https://herdr.dev)
 agent multiplexer running on your own machine. Inspired by the
 Moshi + Herdr workflow, released as free software (MIT).
 
+[Download the latest Android APK](https://github.com/richizo/littup/releases/latest/download/app-release.apk)
+or see [how to contribute](CONTRIBUTING.md).
+
 ## Screenshots
 
 <div align="center">
