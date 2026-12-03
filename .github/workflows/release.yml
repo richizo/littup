@@ -1,9 +1,6 @@
 name: Release
 
 on:
-  push:
-    tags:
-      - 'v*'
   workflow_dispatch:
     inputs:
       publish:
@@ -21,7 +18,8 @@ permissions:
 jobs:
   release:
     name: Build and release Android APK
-    if: ${{ github.ref_type == 'tag' || github.ref_name == github.event.repository.default_branch }}
+    if: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.event.repository.default_branch == 'main' && github.ref_protected }}
+    environment: android-release
     permissions:
       contents: write
       id-token: write
@@ -35,41 +33,11 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Resolve release tag
-        id: version
-        shell: bash
+      - name: Prepare release from protected main
+        id: prepare
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          version=$(sed -nE 's/^version: *([0-9]+\.[0-9]+\.[0-9]+)\+[1-9][0-9]* *$/\1/p' pubspec.yaml)
-          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo 'Expected a pubspec.yaml version in the format major.minor.patch+build.'
-            exit 1
-          fi
-          tag="v$version"
-
-          if [[ "$GITHUB_REF_TYPE" == tag && "$GITHUB_REF_NAME" != "$tag" ]]; then
-            echo "Tag $GITHUB_REF_NAME does not match pubspec.yaml ($tag)."
-            exit 1
-          fi
-          releases=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100")
-          if jq -se --arg tag "$tag" 'any(.[][]; .tag_name == $tag and (.draft | not))' <<< "$releases" > /dev/null; then
-            echo "Release $tag is already published. Update pubspec.yaml before publishing a new version."
-            exit 1
-          fi
-
-          # Prefer the peeled commit for annotated tags.
-          tag_refs=$(git ls-remote --tags origin "refs/tags/$tag" "refs/tags/$tag^{}")
-          tag_commit=$(awk '/\^\{\}$/ { peeled = $1 } !/\^\{\}$/ { ref = $1 } END { print (peeled ? peeled : ref) }' <<< "$tag_refs")
-          if [[ -n "$tag_commit" && "$tag_commit" != "$GITHUB_SHA" ]]; then
-            echo "Existing tag $tag points to a different commit."
-            exit 1
-          fi
-
-          printf 'tag=%s\n' "$tag" >> "$GITHUB_OUTPUT"
-          if [[ -z "$tag_commit" ]]; then
-            echo 'create_tag=true' >> "$GITHUB_OUTPUT"
-          fi
+        run: python3 scripts/android_release.py prepare
 
       - name: Validate Gradle Wrapper
         uses: gradle/actions/wrapper-validation@8da46b539cd8fe6ab27ca75128919a18d757604c # v6
@@ -94,13 +62,14 @@ jobs:
           cache-read-only: true
 
       - name: Build signed APK
+        if: ${{ steps.prepare.outputs.has_apk != 'true' }}
         shell: bash
         env:
-          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.RELEASE_ANDROID_KEYSTORE_BASE64 }}
           ORG_GRADLE_PROJECT_littupStoreFile: ${{ runner.temp }}/littup-release.jks
-          ORG_GRADLE_PROJECT_littupStorePassword: ${{ secrets.KEYSTORE_PASSWORD }}
-          ORG_GRADLE_PROJECT_littupKeyAlias: ${{ secrets.KEY_ALIAS }}
-          ORG_GRADLE_PROJECT_littupKeyPassword: ${{ secrets.KEY_PASSWORD }}
+          ORG_GRADLE_PROJECT_littupStorePassword: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
+          ORG_GRADLE_PROJECT_littupKeyAlias: ${{ secrets.RELEASE_KEY_ALIAS }}
+          ORG_GRADLE_PROJECT_littupKeyPassword: ${{ secrets.RELEASE_KEY_PASSWORD }}
         run: |
           : "${ANDROID_KEYSTORE_BASE64:?Missing Android keystore}"
           : "${ORG_GRADLE_PROJECT_littupStorePassword:?Missing keystore password}"
@@ -111,38 +80,26 @@ jobs:
           printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$ORG_GRADLE_PROJECT_littupStoreFile"
           flutter build apk --release
 
-      - name: Verify APK signature
-        shell: bash
-        run: |
-          apksigner=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n 1)
-          "$apksigner" verify build/app/outputs/flutter-apk/app-release.apk
+      - name: Verify Android signature, certificate and versionCode
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/android_release.py verify
 
       - name: Attest APK provenance
         id: attest
+        if: ${{ steps.prepare.outputs.has_bundle != 'true' }}
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4
         with:
           subject-path: build/app/outputs/flutter-apk/app-release.apk
 
-      - name: Prepare release assets
+      - name: Prepare attestation asset
+        if: ${{ steps.prepare.outputs.has_bundle != 'true' }}
         env:
           BUNDLE_PATH: ${{ steps.attest.outputs.bundle-path }}
         run: cp "$BUNDLE_PATH" build/app/outputs/flutter-apk/app-release.apk.intoto.jsonl
 
-      - name: Create release tag
-        if: ${{ steps.version.outputs.create_tag == 'true' }}
+      - name: Stage and verify release assets
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ steps.version.outputs.tag }}
-        run: gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" -f "ref=refs/tags/$RELEASE_TAG" -f "sha=$GITHUB_SHA" > /dev/null
-
-      - name: Create GitHub Release
-        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
-        with:
-          draft: ${{ inputs.publish != true }}
-          tag_name: ${{ steps.version.outputs.tag }}
-          name: littup ${{ steps.version.outputs.tag }}
-          generate_release_notes: true
-          fail_on_unmatched_files: true
-          files: |
-            build/app/outputs/flutter-apk/app-release.apk
-            build/app/outputs/flutter-apk/app-release.apk.intoto.jsonl
+          PUBLISH_RELEASE: ${{ inputs.publish }}
+        run: python3 scripts/android_release.py stage
