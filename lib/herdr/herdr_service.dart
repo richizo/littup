@@ -237,6 +237,7 @@ class HerdrClient {
 
   Future<List<HerdrSessionInfo>> listRunning() async {
     String? out;
+    String? failedCode; // first non-127 exit code (herdr ran but failed)
     for (final path in fallbackPaths) {
       try {
         final cmd = path == 'herdr'
@@ -244,11 +245,21 @@ class HerdrClient {
             : '$path session list --json';
         out = await connection.execute(cmd);
         break;
-      } catch (_) {
+      } catch (e) {
         // Try the next standard installation path.
+        final code = RegExp(r'exited with code (\d+)').firstMatch('$e')?.group(1);
+        if (code != null && code != '127') failedCode ??= code;
       }
     }
     if (out == null) {
+      // Exit code 127 = command not found; any other code means herdr ran
+      // and failed, which the PATH hint would misdiagnose.
+      if (failedCode != null) {
+        throw HerdrException(
+          'O SSH conectou e o Herdr foi encontrado, mas "herdr session list --json" '
+          'falhou (código $failedCode). Rode esse comando no servidor para ver o erro.',
+        );
+      }
       throw HerdrException(
         'O SSH conectou, mas não foi possível detectar o Herdr. Confira se o comando '
         'herdr está no PATH do SSH não interativo. Verifique se ~/.local/bin '
