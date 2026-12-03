@@ -238,6 +238,7 @@ class HerdrClient {
   Future<List<HerdrSessionInfo>> listRunning() async {
     String? out;
     String? failedCode; // first non-127 exit code (herdr ran but failed)
+    Object? lastError;
     for (final path in fallbackPaths) {
       try {
         final cmd = path == 'herdr'
@@ -247,6 +248,7 @@ class HerdrClient {
         break;
       } catch (e) {
         // Try the next standard installation path.
+        lastError = e;
         final code = RegExp(r'exited with code (\d+)').firstMatch('$e')?.group(1);
         if (code != null && code != '127') failedCode ??= code;
       }
@@ -263,7 +265,8 @@ class HerdrClient {
       throw HerdrException(
         'O SSH conectou, mas não foi possível detectar o Herdr. Confira se o comando '
         'herdr está no PATH do SSH não interativo. Verifique se ~/.local/bin '
-        'está no PATH, caso o Herdr esteja instalado ali.',
+        'está no PATH, caso o Herdr esteja instalado ali.'
+        '${lastError == null ? '' : '\n(${lastError.runtimeType})'}',
       );
     }
     try {
