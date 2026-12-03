@@ -1,7 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io' show SocketException;
 
-import 'package:dartssh2/dartssh2.dart' show SSHAuthFailError, SSHHostkeyError, SSHKeyDecodeError;
+import 'package:dartssh2/dartssh2.dart' show SSHAuthError, SSHHostkeyError, SSHKeyDecodeError;
 import 'package:flutter/material.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter/services.dart';
@@ -160,16 +161,24 @@ String _connectionErrorMessage(Object error) => switch (error) {
   HostKeyMismatchError() =>
     'A chave do host SSH mudou. A conexão foi interrompida. '
     'Use “Esquecer chave do host” somente se você confirmou que a troca é legítima.',
+  TailscaleSshAuthError() =>
+    'Esta máquina usa Tailscale SSH, que ignora senha e chave. '
+    'No servidor, rode “sudo tailscale set --ssh=false” para usar o sshd normal '
+    'ou conecte em outra porta.',
   SSHHostkeyError() => 'Não foi possível verificar a chave do host SSH.',
   _HostKeyResetException() => 'Não foi possível esquecer a chave do host guardada.',
   _HostStorageException() =>
     'O SSH conectou, mas não foi possível salvar os dados da máquina neste aparelho.',
-  SSHAuthFailError() =>
+  SSHAuthError() =>
     'Falha na autenticação SSH. Confira a senha ou a chave privada.',
   SSHKeyDecodeError() || FormatException() || UnsupportedError() =>
     'Confira o formato da chave privada PEM.',
   TimeoutException() =>
     'A conexão demorou demais. Confira se a máquina está acessível.',
+  SocketException(:final osError) when osError?.errorCode == 111 =>
+    'Conexão recusada. Confira se o sshd está rodando e a porta está correta.',
+  SocketException() =>
+    'Máquina inacessível. Confira a rede e se a VPN do Tailscale está ligada.',
   _ => 'Não foi possível conectar. Confira os dados da máquina e tente novamente.',
 };
 
