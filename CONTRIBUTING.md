@@ -25,7 +25,8 @@ Remove credentials and private host details before sharing logs or screenshots.
    ```
 
 4. Open a pull request against `main`. Describe the change and how you tested
-   it. For a bug fix, include a regression test when practical.
+   it. Add automated tests for major new functionality. For a bug fix,
+   include a regression test when practical.
 
 The input fuzz tests use a fixed random seed for repeatable results. If a case
 fails, the test output includes the seed and input.
