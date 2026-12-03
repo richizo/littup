@@ -196,7 +196,9 @@ def verify_signature(apk, expected=SIGNER_SHA256):
         ) from error
     count = re.findall(r"^Number of signers: ([0-9]+)$", output, re.MULTILINE)
     identities = re.findall(
-        r"^Signer #\d+ certificate SHA-256 digest: (.*)$", output, re.MULTILINE
+        r"^(?:Signer #\d+|V(?:1|2|3\.0) Signer:) certificate SHA-256 digest: (.*)$",
+        output,
+        re.MULTILINE,
     )
     if (
         count != ["1"]
