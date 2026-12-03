@@ -3,6 +3,8 @@
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/richizo/littup/badge)](https://scorecard.dev/viewer/?uri=github.com/richizo/littup)
 [![OpenSSF Best Practices](https://www.bestpractices.dev/projects/17372/badge)](https://www.bestpractices.dev/projects/17372)
 [![CodeQL](https://github.com/richizo/littup/actions/workflows/codeql.yml/badge.svg?event=push)](https://github.com/richizo/littup/actions/workflows/codeql.yml)
+[![OSV-Scanner](https://github.com/richizo/littup/actions/workflows/osv-scanner.yml/badge.svg?branch=main)](https://github.com/richizo/littup/actions/workflows/osv-scanner.yml)
+[![zizmor](https://github.com/richizo/littup/actions/workflows/zizmor.yml/badge.svg?branch=main)](https://github.com/richizo/littup/actions/workflows/zizmor.yml)
 
 <div align="center">
 
