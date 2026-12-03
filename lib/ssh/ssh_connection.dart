@@ -91,6 +91,16 @@ class HostKeyMismatchError implements Exception {
     'Host key mismatch for $hostKey (pinned $pinned, presented $presented)';
 }
 
+/// Authentication failed against Tailscale's built-in SSH server
+/// (banner `SSH-2.0-Tailscale`), which authenticates by tailnet identity and
+/// ignores passwords and keys.
+class TailscaleSshAuthError implements Exception {
+  final Object cause;
+  const TailscaleSshAuthError(this.cause);
+  @override
+  String toString() => 'Tailscale SSH rejected authentication: $cause';
+}
+
 class SshConnection {
   final SshHost host;
   final SSHClient _client;
@@ -155,7 +165,8 @@ class SshConnection {
       );
       await client.authenticated;
       return SshConnection._(host, client);
-    } catch (_, stackTrace) {
+    } catch (error, stackTrace) {
+      final remoteVersion = client?.remoteVersion;
       try {
         await client?.close();
       } catch (_) {}
@@ -164,6 +175,10 @@ class SshConnection {
       } catch (_) {}
       if (mismatch case final error?) {
         Error.throwWithStackTrace(error, stackTrace);
+      }
+      if (error is SSHAuthError &&
+          (remoteVersion?.contains('Tailscale') ?? false)) {
+        Error.throwWithStackTrace(TailscaleSshAuthError(error), stackTrace);
       }
       rethrow;
     }
