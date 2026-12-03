@@ -90,13 +90,21 @@ class ReleaseTests(unittest.TestCase):
             return f"Verifies\nNumber of signers: 1\nSigner #1 certificate SHA-256 digest: {digest}\n"
 
         apk = Path(release.APK)
-        command.return_value = signed(release.SIGNER_SHA256)
-        release.verify_signature(apk)
+        for label in ("Signer #1", "V1 Signer:", "V2 Signer:", "V3.0 Signer:"):
+            with self.subTest(label=label):
+                command.return_value = signed(release.SIGNER_SHA256).replace(
+                    "Signer #1", label
+                )
+                release.verify_signature(apk)
         for output, message in (
             (signed("f" * 64), "does not match"),
             (signed("unknown"), "Could not establish"),
             (
                 signed(release.SIGNER_SHA256).replace("signers: 1", "signers: 2"),
+                "Could not establish",
+            ),
+            (
+                signed(release.SIGNER_SHA256).replace("Signer #1", "Source Stamp Signer:"),
                 "Could not establish",
             ),
             ("Verifies", "Could not establish"),
