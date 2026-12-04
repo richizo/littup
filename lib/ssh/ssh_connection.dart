@@ -101,12 +101,25 @@ class TailscaleSshAuthError implements Exception {
   String toString() => 'Tailscale SSH rejected authentication: $cause';
 }
 
-/// Only a rejected authentication says anything about Tailscale SSH;
-/// timeouts and dropped connections ([SSHAuthAbortError]) pass through.
-Object classifyConnectError(Object error, String? remoteVersion) =>
-    error is SSHAuthFailError && (remoteVersion?.contains('Tailscale') ?? false)
-        ? TailscaleSshAuthError(error)
-        : error;
+/// Tailscale SSH holds authentication open while its "check" mode waits for
+/// approval in a browser, so the client times out instead of being rejected.
+class TailscaleSshAuthTimeout implements Exception {
+  const TailscaleSshAuthTimeout();
+  @override
+  String toString() => 'Tailscale SSH authentication timed out';
+}
+
+/// Dropped connections pass through: they say nothing about Tailscale SSH.
+Object classifyConnectError(Object error, String? remoteVersion) {
+  if (!(remoteVersion?.contains('Tailscale') ?? false)) return error;
+  return switch (error) {
+    SSHAuthFailError() => TailscaleSshAuthError(error),
+    // dartssh2 distinguishes a timeout from a dropped connection only by text.
+    SSHAuthAbortError(message: 'Authentication timed out') =>
+      const TailscaleSshAuthTimeout(),
+    _ => error,
+  };
+}
 
 class SshExitError implements Exception {
   final int exitCode;

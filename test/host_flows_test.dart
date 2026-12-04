@@ -279,6 +279,15 @@ void main() {
     expect(find.text(authFailure), findsNothing);
   });
 
+  testWidgets('Tailscale SSH timeout mentions check mode', (tester) async {
+    await launch(tester);
+    connector.connectError = const TailscaleSshAuthTimeout();
+    await tester.tap(find.text(savedHost.name));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('modo “check”'), findsOneWidget);
+  });
+
   testWidgets('Herdr PATH error is actionable and can be dismissed',
       (tester) async {
     await launch(tester);

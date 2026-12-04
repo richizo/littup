@@ -30,15 +30,23 @@ Future<String> _detectionMessage(List<Object> errors) async {
 void main() {
   const notFound = SshExitError(127);
 
-  test('only a rejected authentication is blamed on Tailscale SSH', () {
+  test('a rejected authentication on Tailscale SSH is identified', () {
     const banner = 'SSH-2.0-Tailscale';
     final rejected = SSHAuthFailError('rejected');
-    final aborted = SSHAuthAbortError('Authentication timed out');
 
     expect(classifyConnectError(rejected, banner), isA<TailscaleSshAuthError>());
-    expect(classifyConnectError(aborted, banner), same(aborted));
     expect(classifyConnectError(rejected, 'SSH-2.0-OpenSSH_9.6'), same(rejected));
     expect(classifyConnectError(rejected, null), same(rejected));
+  });
+
+  test('an authentication timeout on Tailscale SSH points to check mode', () {
+    final timedOut = SSHAuthAbortError('Authentication timed out');
+    final closed = SSHAuthAbortError('Connection closed before authentication');
+
+    expect(classifyConnectError(timedOut, 'SSH-2.0-Tailscale'),
+        isA<TailscaleSshAuthTimeout>());
+    expect(classifyConnectError(closed, 'SSH-2.0-Tailscale'), same(closed));
+    expect(classifyConnectError(timedOut, 'SSH-2.0-OpenSSH_9.6'), same(timedOut));
   });
 
   test('missing herdr shows the PATH hint without an error type', () async {

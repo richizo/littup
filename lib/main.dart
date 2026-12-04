@@ -165,6 +165,10 @@ String _connectionErrorMessage(Object error) => switch (error) {
     'Esta máquina usa Tailscale SSH, que ignora senha e chave. '
     'Para usar senha ou chave, rode “sudo tailscale set --ssh=false” no servidor '
     'ou conecte em outra porta.',
+  TailscaleSshAuthTimeout() =>
+    'O Tailscale SSH não concluiu a autenticação a tempo. Se o tailnet usa o '
+    'modo “check”, o LittUP ainda não exibe o link de aprovação: aprove por outro '
+    'cliente SSH neste aparelho e tente novamente.',
   SSHHostkeyError() => 'Não foi possível verificar a chave do host SSH.',
   _HostKeyResetException() => 'Não foi possível esquecer a chave do host guardada.',
   _HostStorageException() =>
