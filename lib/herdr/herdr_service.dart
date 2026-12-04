@@ -208,11 +208,26 @@ class HerdrShortcuts {
   };
 }
 
+enum HerdrError {
+  detectionFailed,
+  notExecutable,
+  notFound,
+  invalidSessions,
+  invalidWorkspaces,
+}
+
+/// Carries no user-facing text: the UI translates [kind].
 class HerdrException implements Exception {
-  final String message;
-  HerdrException(this.message);
+  final HerdrError kind;
+  final int? exitCode;
+
+  /// Type name of the client-side error, never its message.
+  final String? cause;
+
+  HerdrException(this.kind, {this.exitCode, this.cause});
+
   @override
-  String toString() => message;
+  String toString() => 'HerdrException(${kind.name})';
 }
 
 class HerdrClient {
@@ -268,30 +283,18 @@ class HerdrClient {
     }
     if (out == null) {
       if (failedCode != null) {
-        throw HerdrException(
-          'O SSH conectou e o Herdr foi encontrado, mas "herdr session list --json" '
-          'falhou (código $failedCode). Rode esse comando no servidor para ver o erro.',
-        );
+        throw HerdrException(HerdrError.detectionFailed, exitCode: failedCode);
       }
-      if (notExecutable) {
-        throw HerdrException(
-          'O SSH conectou, mas o Herdr não pôde ser executado (código 126). '
-          'Confira a permissão de execução e se o binário é compatível com o servidor.',
-        );
-      }
+      if (notExecutable) throw HerdrException(HerdrError.notExecutable);
       throw HerdrException(
-        'O SSH conectou, mas não foi possível detectar o Herdr. Confira se o comando '
-        'herdr está no PATH do SSH não interativo. Verifique se ~/.local/bin '
-        'está no PATH, caso o Herdr esteja instalado ali.'
-        '${clientError == null ? '' : '\n(${clientError.runtimeType})'}',
+        HerdrError.notFound,
+        cause: clientError?.runtimeType.toString(),
       );
     }
     try {
       return runningSessions(out);
     } on FormatException {
-      throw HerdrException(
-        'O SSH conectou, mas o Herdr retornou uma lista de sessões inválida.',
-      );
+      throw HerdrException(HerdrError.invalidSessions);
     }
   }
 
@@ -303,7 +306,7 @@ class HerdrClient {
     try {
       return parseWorkspacesJson(out);
     } on FormatException {
-      throw HerdrException('O Herdr retornou uma lista de workspaces inválida.');
+      throw HerdrException(HerdrError.invalidWorkspaces);
     }
   }
 

@@ -15,14 +15,13 @@ import 'package:littup/ssh/ssh_connection.dart';
 import 'package:littup/ui/session_picker.dart';
 import 'package:littup/ui/terminal_screen.dart';
 
-const authFailure =
-    'Falha na autenticação SSH. Confira a senha ou a chave privada.';
+const authFailure = 'SSH authentication failed. Check the password or private key.';
 const passwordLabel = 'Password (leave empty for key auth)';
 const keyLabel = 'Private key PEM (optional)';
 
 const savedHost = SavedHost(
   id: 'a',
-  name: 'Minha máquina (cópia)',
+  name: 'My machine (copy)',
   hostname: '127.0.0.1',
   port: 22,
   username: 'user',
@@ -156,7 +155,7 @@ Future<void> advanceRoute(WidgetTester tester) async {
 Future<void> editHost(WidgetTester tester) async {
   await tester.tap(find.byType(PopupMenuButton<String>));
   await advanceRoute(tester);
-  await tester.tap(find.text('Editar'));
+  await tester.tap(find.text('Edit'));
   await advanceRoute(tester);
 }
 
@@ -169,7 +168,7 @@ Future<void> tapVisible(WidgetTester tester, Finder finder) async {
 Future<void> submit(WidgetTester tester) async {
   FocusManager.instance.primaryFocus?.unfocus();
   await advanceRoute(tester);
-  await tapVisible(tester, find.text('Conectar'));
+  await tapVisible(tester, find.text('Connect'));
   expect(find.byType(SessionPicker), findsOneWidget);
 }
 
@@ -231,7 +230,7 @@ void main() {
     tester,
   ) async {
     await launch(tester);
-    await tapVisible(tester, find.text('Nova máquina'));
+    await tapVisible(tester, find.text('New machine'));
     await tester.enterText(
         field('Host (IP, tailnet IP or MagicDNS)'), '127.0.0.2');
     await tester.enterText(field('User'), 'new-user');
@@ -242,7 +241,7 @@ void main() {
 
     await tester.tap(find.byType(PopupMenuButton<String>).first);
     await advanceRoute(tester);
-    await tapVisible(tester, find.text('Editar'));
+    await tapVisible(tester, find.text('Edit'));
     expect(tester.widget<SwitchListTile>(find.byType(SwitchListTile)).value,
         isTrue);
     expect(
@@ -254,7 +253,7 @@ void main() {
       isEmpty,
     );
     expect(
-        find.text('Chave salva. Cole outra para substituir.'), findsOneWidget);
+        find.text('Key saved. Paste another to replace it.'), findsOneWidget);
     expect(find.text('test-key'), findsNothing);
     await submit(tester);
     await returnToHosts(tester);
@@ -280,7 +279,7 @@ void main() {
         isTrue);
     await tapVisible(tester, find.byType(SwitchListTile));
     connector.rejectConnection = true;
-    await tapVisible(tester, find.text('Conectar'));
+    await tapVisible(tester, find.text('Connect'));
     expect(find.byType(SessionPicker), findsNothing);
     expect(
       find.descendant(
@@ -306,7 +305,7 @@ void main() {
     await tester.tap(find.text(savedHost.name));
     await tester.pumpAndSettle();
 
-    expect(find.textContaining('interrompida antes de autenticar'),
+    expect(find.textContaining('interrupted before authentication'),
         findsOneWidget);
     expect(find.text(authFailure), findsNothing);
   });
@@ -317,7 +316,7 @@ void main() {
     await tester.tap(find.text(savedHost.name));
     await tester.pumpAndSettle();
 
-    expect(find.textContaining('modo “check”'), findsOneWidget);
+    expect(find.textContaining('“check” mode'), findsOneWidget);
   });
 
   testWidgets('attaching a session finds herdr outside the SSH PATH', (
@@ -371,7 +370,7 @@ void main() {
     final connection = await openWorkspace(tester);
 
     expect(connection.events.first, 'attach');
-    expect(find.textContaining('Não foi possível focar'), findsOneWidget);
+    expect(find.textContaining('Could not focus'), findsOneWidget);
     await closeTerminal(tester);
   });
 
@@ -398,7 +397,7 @@ void main() {
     expect(find.textContaining('~/.local/bin'), findsOneWidget);
     expect(find.textContaining('raw remote diagnostic'), findsNothing);
 
-    await tapVisible(tester, find.byTooltip('Dispensar erro'));
+    await tapVisible(tester, find.byTooltip('Dismiss error'));
     expect(find.textContaining('~/.local/bin'), findsNothing);
     expect(find.text(savedHost.name), findsOneWidget);
   });
@@ -421,24 +420,24 @@ void main() {
     );
 
     await editHost(tester);
-    await tapVisible(tester, find.text('Conectar'));
+    await tapVisible(tester, find.text('Connect'));
     expect(
       find.descendant(
         of: find.byType(BottomSheet),
-        matching: find.textContaining('A chave do host SSH mudou.'),
+        matching: find.textContaining('The SSH host key changed.'),
       ),
       findsOneWidget,
     );
     expect(find.byType(SessionPicker), findsNothing);
 
-    await tapVisible(tester, find.text('Esquecer chave do host'));
+    await tapVisible(tester, find.text('Forget host key'));
     expect(find.textContaining('SHA256:old'), findsOneWidget);
     expect(find.textContaining('SHA256:new'), findsOneWidget);
-    await tapVisible(tester, find.text('Cancelar'));
+    await tapVisible(tester, find.text('Cancel'));
     expect(await store.get(endpoint), 'SHA256:old');
 
-    await tapVisible(tester, find.text('Esquecer chave do host'));
-    await tapVisible(tester, find.text('Esquecer chave'));
+    await tapVisible(tester, find.text('Forget host key'));
+    await tapVisible(tester, find.text('Forget key'));
     expect(await store.get(endpoint), isNull);
     expect(await store.get(otherEndpoint), 'SHA256:other');
     expect(connector.credentials, hasLength(1));
@@ -450,7 +449,7 @@ void main() {
     tester,
   ) async {
     await launch(tester);
-    await tapVisible(tester, find.text('Nova máquina'));
+    await tapVisible(tester, find.text('New machine'));
     await tester.enterText(
         field('Host (IP, tailnet IP or MagicDNS)'), '127.0.0.2');
     await tester.enterText(field('User'), 'new-user');
@@ -458,8 +457,8 @@ void main() {
     await tapVisible(tester, find.byType(SwitchListTile));
 
     repo.rejectNextSecretWrite = true;
-    await tapVisible(tester, find.text('Conectar'));
-    expect(find.textContaining('O SSH conectou, mas não foi possível salvar'),
+    await tapVisible(tester, find.text('Connect'));
+    expect(find.textContaining('SSH connected, but the machine data could not be saved'),
         findsOneWidget);
     expect(find.byType(SessionPicker), findsNothing);
     expect(connector.connections.single.closed, isTrue);
@@ -481,11 +480,11 @@ void main() {
     expect(find.text(authFailure), findsOneWidget);
 
     await tapVisible(
-        tester, find.widgetWithText(OutlinedButton, 'Editar máquina'));
+        tester, find.widgetWithText(OutlinedButton, 'Edit machine'));
     expect(
       find.descendant(
         of: find.byType(BottomSheet),
-        matching: find.text('Editar máquina'),
+        matching: find.text('Edit machine'),
       ),
       findsOneWidget,
     );
@@ -528,7 +527,7 @@ void main() {
     expect((await repo.getSecret(savedHost.id)).privateKey, 'rotated-key');
 
     await editHost(tester);
-    await tapVisible(tester, find.text('Remover chave salva'));
+    await tapVisible(tester, find.text('Remove saved key'));
     await tester.enterText(field(passwordLabel), 'replacement-password');
     await submit(tester);
     await returnToHosts(tester);
@@ -555,7 +554,7 @@ void main() {
     expect(edited.port, 2222);
     expect((await repo.getSecret(edited.id)).password, 'new-password');
 
-    await tapVisible(tester, find.text('Nova máquina'));
+    await tapVisible(tester, find.text('New machine'));
     await tester.enterText(
         field('Host (IP, tailnet IP or MagicDNS)'), '127.0.0.2');
     await tester.enterText(field('User'), 'other-user');

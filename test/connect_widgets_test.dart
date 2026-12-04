@@ -14,19 +14,19 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
 
-    await tester.tap(find.text('Nova máquina'));
+    await tester.tap(find.text('New machine'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
 
-    await tester.ensureVisible(find.text('Conectar'));
+    await tester.ensureVisible(find.text('Connect'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
-    await tester.tap(find.text('Conectar'));
+    await tester.tap(find.text('Connect'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
 
     expect(find.text('Required'), findsWidgets);
-    expect(find.text('Conectar'), findsOneWidget);
+    expect(find.text('Connect'), findsOneWidget);
   });
 
   testWidgets('seeded host renders', (tester) async {

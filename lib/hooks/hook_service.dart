@@ -11,6 +11,7 @@ class HookService {
   final ValueNotifier<List<HerdrWorkspaceInfo>> sink;
   final Future<void> Function(String workspaceId, String title, String body)
       notify;
+  final ({String title, String body}) Function(String workspace) blockedMessage;
 
   Timer? _timer;
   int _generation = 0;
@@ -21,6 +22,7 @@ class HookService {
     required this.herdr,
     required this.sink,
     required this.notify,
+    required this.blockedMessage,
   });
 
   void start() {
@@ -57,11 +59,8 @@ class HookService {
         if (generation != _generation) return;
         if (workspace.state == HerdrAgentState.blocked &&
             previous[workspace.id] != HerdrAgentState.blocked) {
-          await notify(
-            workspace.id,
-            'Blocked agent',
-            '${workspace.name} pede sua atenção',
-          );
+          final message = blockedMessage(workspace.name);
+          await notify(workspace.id, message.title, message.body);
         }
       }
     } catch (e) {

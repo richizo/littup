@@ -12,3 +12,4 @@ android/app/profile
 android/app/release
 *.log
 .flutter-plugins-dependencies
+lib/l10n/app_localizations*.dart

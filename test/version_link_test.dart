@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
+import 'package:littup/l10n/l10n.dart';
 import 'package:littup/main.dart';
 import 'package:littup/ui/widgets/version_link.dart';
 
@@ -15,8 +16,11 @@ void main() {
       ));
 
   Future<void> pump(WidgetTester tester, Future<bool> Function(Uri) open) async {
-    await tester.pumpWidget(
-        MaterialApp(home: Scaffold(body: VersionLink(open: open))));
+    await tester.pumpWidget(MaterialApp(
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      home: Scaffold(body: VersionLink(open: open)),
+    ));
     await tester.pumpAndSettle();
   }
 
@@ -48,7 +52,7 @@ void main() {
       await tester.tap(find.text('littup 9.8.7'));
       await tester.pumpAndSettle();
 
-      expect(find.textContaining('Não foi possível abrir'), findsOneWidget);
+      expect(find.textContaining('Could not open'), findsOneWidget);
     });
   }
 
