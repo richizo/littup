@@ -19,6 +19,7 @@ import 'package:littup/theme/littup_themes.dart';
 import 'package:littup/ui/session_picker.dart';
 import 'package:littup/ui/terminal_screen.dart';
 import 'package:littup/ui/widgets/cockpit.dart';
+import 'package:littup/ui/widgets/version_link.dart';
 import 'package:xterm/xterm.dart' show Terminal;
 
 final themeNotifier = ValueNotifier<LittupTheme>(littupThemes.first);
@@ -664,6 +665,7 @@ class _ConnectScreenState extends State<ConnectScreen> with WidgetsBindingObserv
               textAlign: TextAlign.center,
               style: TextStyle(fontSize: 12, color: c.textDim),
             ),
+            const VersionLink(),
           ],
         ),
         ),
