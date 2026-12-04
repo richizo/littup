@@ -21,6 +21,8 @@ dependencies:
   # Flutter 3.50.1 defaults to compileSdk 36. Version 23 requires 37.
   # https://pub.dev/packages/flutter_local_notifications/versions/23.0.4/changelog#2300
   flutter_local_notifications: ^22.0.0
+  package_info_plus: ^10.2.2
+  url_launcher: ^6.3.3
 
 dev_dependencies:
   flutter_test:
