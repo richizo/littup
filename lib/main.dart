@@ -192,6 +192,7 @@ String _connectionErrorMessage(Object error) => switch (error) {
 class _ConnectScreenState extends State<ConnectScreen> with WidgetsBindingObserver {
   bool _busy = false;
   bool _openingHost = false;
+  bool _focusingWorkspace = false;
   ({String message, String actionLabel, VoidCallback action})? _error;
   late final HostRepository _repo = widget.repository ?? SecureHostRepository();
   final ValueNotifier<List<SavedHost>> _hostsNotifier = ValueNotifier([]);
@@ -326,7 +327,7 @@ class _ConnectScreenState extends State<ConnectScreen> with WidgetsBindingObserv
       }
       await Navigator.of(context).push(
         MaterialPageRoute<void>(
-          builder: (_) => SessionPicker(
+          builder: (pickerContext) => SessionPicker(
             sessions: sessions,
             workspaces: workspaces,
             liveWorkspaces: workspacesNotifier,
@@ -349,9 +350,28 @@ class _ConnectScreenState extends State<ConnectScreen> with WidgetsBindingObserv
               );
             },
             onOpenWorkspace: (w) async {
-              // Herdr has no dedicated workspace-focus command; attach the session.
+              if (_focusingWorkspace) return;
+              _focusingWorkspace = true;
+              var focused = true;
+              try {
+                await herdr.focusWorkspace(w.id);
+              } catch (_) {
+                focused = false;
+              } finally {
+                _focusingWorkspace = false;
+              }
+              // Leaving the picker closes the connection.
+              if (!pickerContext.mounted ||
+                  ModalRoute.of(pickerContext)?.isCurrent != true) {
+                return;
+              }
+              if (!focused) {
+                ScaffoldMessenger.of(pickerContext).showSnackBar(const SnackBar(
+                  content: Text('Não foi possível focar o workspace escolhido.'),
+                ));
+              }
               final cmd = HerdrClient.buildAttachCommand(null, sessions);
-              await Navigator.of(context).push(
+              await Navigator.of(pickerContext).push(
                 MaterialPageRoute<void>(
                   builder: (_) => TerminalScreen(
                     title: 'herdr',

@@ -227,8 +227,8 @@ class HerdrClient {
   /// Non-interactive SSH shells often miss the install directories probed by
   /// [fallbackPaths]. Wrapped in `sh -c` because the login shell may be csh,
   /// which has no `VAR=value command` syntax.
-  /// [command] goes inside single quotes unescaped: pass only constants or the
-  /// result of [buildAttachCommand].
+  /// [command] goes inside single quotes unescaped: pass only constants, the
+  /// result of [buildAttachCommand] or ids checked by [focusWorkspace].
   static String remoteCommand(String command) =>
       'sh -c \'PATH="\$PATH:\$HOME/.local/bin:/usr/local/bin" $command\'';
 
@@ -305,6 +305,17 @@ class HerdrClient {
     } on FormatException {
       throw HerdrException('O Herdr retornou uma lista de workspaces inválida.');
     }
+  }
+
+  static final _workspaceIdPattern = RegExp(r'^[A-Za-z0-9][A-Za-z0-9._:-]*$');
+
+  /// Moves the running server's focus, which attached clients then show.
+  /// [id] is untrusted server JSON, hence the charset check.
+  Future<void> focusWorkspace(String id) async {
+    if (!_workspaceIdPattern.hasMatch(id)) {
+      throw ArgumentError('Disallowed workspace id: $id');
+    }
+    await connection.execute(remoteCommand('herdr workspace focus $id'));
   }
 
   static final _namePattern = RegExp(r'^[A-Za-z0-9._-]+$');
