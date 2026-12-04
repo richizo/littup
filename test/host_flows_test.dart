@@ -564,7 +564,6 @@ void main() {
   });
 
   testWidgets('OpenSSH prompts when a saved host has no credentials', (
-      (
     tester,
   ) async {
     await launch(tester, remember: false);
