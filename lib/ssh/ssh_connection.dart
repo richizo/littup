@@ -101,6 +101,33 @@ class TailscaleSshAuthError implements Exception {
   String toString() => 'Tailscale SSH rejected authentication: $cause';
 }
 
+/// Tailscale SSH holds authentication open while its "check" mode waits for
+/// approval in a browser, so the client times out instead of being rejected.
+class TailscaleSshAuthTimeout implements Exception {
+  const TailscaleSshAuthTimeout();
+  @override
+  String toString() => 'Tailscale SSH authentication timed out';
+}
+
+/// Dropped connections pass through: they say nothing about Tailscale SSH.
+Object classifyConnectError(Object error, String? remoteVersion) {
+  if (!(remoteVersion?.contains('Tailscale') ?? false)) return error;
+  return switch (error) {
+    SSHAuthFailError() => TailscaleSshAuthError(error),
+    // dartssh2 distinguishes a timeout from a dropped connection only by text.
+    SSHAuthAbortError(message: 'Authentication timed out') =>
+      const TailscaleSshAuthTimeout(),
+    _ => error,
+  };
+}
+
+class SshExitError implements Exception {
+  final int exitCode;
+  const SshExitError(this.exitCode);
+  @override
+  String toString() => 'Command exited with code $exitCode';
+}
+
 class SshConnection {
   final SshHost host;
   final SSHClient _client;
@@ -176,11 +203,10 @@ class SshConnection {
       if (mismatch case final error?) {
         Error.throwWithStackTrace(error, stackTrace);
       }
-      if (error is SSHAuthError &&
-          (remoteVersion?.contains('Tailscale') ?? false)) {
-        Error.throwWithStackTrace(TailscaleSshAuthError(error), stackTrace);
-      }
-      rethrow;
+      Error.throwWithStackTrace(
+        classifyConnectError(error, remoteVersion),
+        stackTrace,
+      );
     }
   }
 
@@ -200,7 +226,7 @@ class SshConnection {
         .timeout(const Duration(seconds: 10));
     final code = result.exitCode;
     if (code != null && code != 0) {
-      throw StateError('Command exited with code $code: $command');
+      throw SshExitError(code);
     }
     return utf8.decode(result.stdout, allowMalformed: true);
   }
