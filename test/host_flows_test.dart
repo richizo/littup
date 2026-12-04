@@ -16,7 +16,7 @@ import 'package:littup/ui/session_picker.dart';
 import 'package:littup/ui/terminal_screen.dart';
 
 const authFailure = 'SSH authentication failed. Check the password or private key.';
-const passwordLabel = 'Password (leave empty for key auth)';
+const passwordLabel = 'Password (optional)';
 const keyLabel = 'Private key PEM (optional)';
 
 const savedHost = SavedHost(
@@ -537,12 +537,43 @@ void main() {
     expect(stored.privateKey, isNull);
   });
 
-  testWidgets('connecting without a secret updates the card, then new adds one',
-      (
+  testWidgets('saved Tailscale SSH host reconnects without credentials', (
     tester,
   ) async {
     await launch(tester, remember: false);
     await tapVisible(tester, find.text(savedHost.name));
+
+    expect(find.byType(SessionPicker), findsOneWidget);
+    expect(find.byType(BottomSheet), findsNothing);
+    expect(connector.credentials.single.password, isNull);
+    expect(connector.credentials.single.privateKey, isNull);
+    await returnToHosts(tester);
+  });
+
+  testWidgets('Tailscale SSH rejection does not prompt for credentials', (
+    tester,
+  ) async {
+    await launch(tester, remember: false);
+    connector.connectError = TailscaleSshAuthError(SSHAuthFailError('Denied'));
+    await tapVisible(tester, find.text(savedHost.name));
+
+    expect(find.textContaining('Check the tailnet SSH policy'), findsOneWidget);
+    expect(find.textContaining('reach the server another way'), findsOneWidget);
+    expect(find.byType(BottomSheet), findsNothing);
+    expect(connector.credentials, hasLength(1));
+  });
+
+  testWidgets('OpenSSH prompts when a saved host has no credentials', (
+    tester,
+  ) async {
+    await launch(tester, remember: false);
+    connector.rejectConnection = true;
+    await tapVisible(tester, find.text(savedHost.name));
+    expect(find.byType(BottomSheet), findsOneWidget);
+    expect(connector.credentials.single.password, isNull);
+    expect(connector.credentials.single.privateKey, isNull);
+
+    connector.rejectConnection = false;
     await tester.enterText(field('Port'), '2222');
     await tester.enterText(field(passwordLabel), 'new-password');
     await tapVisible(tester, find.byType(SwitchListTile));
@@ -553,6 +584,7 @@ void main() {
     expect(edited.name, savedHost.name);
     expect(edited.port, 2222);
     expect((await repo.getSecret(edited.id)).password, 'new-password');
+    expect(connector.credentials.last.password, 'new-password');
 
     await tapVisible(tester, find.text('New machine'));
     await tester.enterText(
