@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:dartssh2/dartssh2.dart' show SSHAuthAbortError, SSHAuthFailError, SSHSession;
@@ -42,6 +43,10 @@ final class _OfflineProbes extends IOOverrides {
 class _SshConnection implements SshConnection {
   var workspaceQueries = 0;
   final ptyCommands = <String>[];
+  final events = <String>[];
+  String workspaces = '{"workspaces":[]}';
+  bool rejectFocus = false;
+  Completer<void>? focusGate;
   final bool missingHerdr;
 
   _SshConnection({required this.missingHerdr});
@@ -50,10 +55,16 @@ class _SshConnection implements SshConnection {
   @override
   Future<String> execute(String command) async {
     if (missingHerdr) throw StateError('raw remote diagnostic');
-    expect(command, HerdrClient.remoteCommand('herdr workspace list'));
     expect(closed, isFalse);
+    if (command == HerdrClient.remoteCommand('herdr workspace focus wM')) {
+      if (rejectFocus) throw const SshExitError(1);
+      await focusGate?.future;
+      events.add('focus wM');
+      return '';
+    }
+    expect(command, HerdrClient.remoteCommand('herdr workspace list'));
     workspaceQueries++;
-    return '{"workspaces":[]}';
+    return workspaces;
   }
 
   @override
@@ -63,6 +74,7 @@ class _SshConnection implements SshConnection {
     required int height,
   }) async {
     ptyCommands.add(command);
+    events.add('attach');
     throw StateError('no PTY in widget tests');
   }
 
@@ -79,6 +91,9 @@ class _Connector extends HostConnector {
   bool rejectConnection = false;
   Object? connectError;
   List<HerdrSessionInfo> sessions = const [];
+  String workspaces = '{"workspaces":[]}';
+  bool rejectFocus = false;
+  Completer<void>? focusGate;
   bool missingHerdr = false;
   HostKeyMismatchError? mismatch;
 
@@ -96,6 +111,10 @@ class _Connector extends HostConnector {
     if (mismatch case final error?) throw error;
     if (connectError case final error?) throw error;
     final connection = _SshConnection(missingHerdr: missingHerdr);
+    connection
+      ..workspaces = workspaces
+      ..rejectFocus = rejectFocus
+      ..focusGate = focusGate;
     connections.add(connection);
     if (missingHerdr) {
       try {
@@ -319,6 +338,56 @@ void main() {
     Navigator.of(tester.element(find.byType(TerminalScreen))).pop();
     await advanceRoute(tester);
     await tester.pump(const Duration(seconds: 10));
+  });
+
+  Future<_SshConnection> openWorkspace(WidgetTester tester) async {
+    await launch(tester);
+    connector.sessions = const [
+      HerdrSessionInfo(name: 'default', isDefault: true, running: true),
+    ];
+    connector.workspaces =
+        '{"workspaces":[{"workspace_id":"wM","label":"littup","tab_count":1}]}';
+    await tapVisible(tester, find.text(savedHost.name));
+    await tapVisible(tester, find.text('littup'));
+    return connector.connections.single;
+  }
+
+  Future<void> closeTerminal(WidgetTester tester) async {
+    Navigator.of(tester.element(find.byType(TerminalScreen))).pop();
+    await advanceRoute(tester);
+    // Let the terminal's pending reconnect delay fire after it is closed.
+    await tester.pump(const Duration(seconds: 10));
+  }
+
+  testWidgets('opening a workspace focuses it before attaching', (tester) async {
+    final connection = await openWorkspace(tester);
+
+    expect(connection.events.take(2), ['focus wM', 'attach']);
+    await closeTerminal(tester);
+  });
+
+  testWidgets('a failed focus is reported and still attaches', (tester) async {
+    connector.rejectFocus = true;
+    final connection = await openWorkspace(tester);
+
+    expect(connection.events.first, 'attach');
+    expect(find.textContaining('Não foi possível focar'), findsOneWidget);
+    await closeTerminal(tester);
+  });
+
+  testWidgets('going back while focusing does not open a terminal', (
+    tester,
+  ) async {
+    final gate = connector.focusGate = Completer<void>();
+    final connection = await openWorkspace(tester);
+
+    Navigator.of(tester.element(find.byType(SessionPicker))).pop();
+    await advanceRoute(tester);
+    gate.complete();
+    await advanceRoute(tester);
+
+    expect(find.byType(TerminalScreen), findsNothing);
+    expect(connection.ptyCommands, isEmpty);
   });
 
   testWidgets('Herdr PATH error is actionable and can be dismissed',
