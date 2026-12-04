@@ -1,6 +1,6 @@
 import 'dart:io';
 
-import 'package:dartssh2/dartssh2.dart' show SSHAuthAbortError, SSHAuthFailError;
+import 'package:dartssh2/dartssh2.dart' show SSHAuthAbortError, SSHAuthFailError, SSHSession;
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -12,6 +12,7 @@ import 'package:littup/hosts/saved_host.dart';
 import 'package:littup/main.dart';
 import 'package:littup/ssh/ssh_connection.dart';
 import 'package:littup/ui/session_picker.dart';
+import 'package:littup/ui/terminal_screen.dart';
 
 const authFailure =
     'Falha na autenticação SSH. Confira a senha ou a chave privada.';
@@ -40,6 +41,7 @@ final class _OfflineProbes extends IOOverrides {
 
 class _SshConnection implements SshConnection {
   var workspaceQueries = 0;
+  final ptyCommands = <String>[];
   final bool missingHerdr;
 
   _SshConnection({required this.missingHerdr});
@@ -48,10 +50,20 @@ class _SshConnection implements SshConnection {
   @override
   Future<String> execute(String command) async {
     if (missingHerdr) throw StateError('raw remote diagnostic');
-    expect(command, 'herdr workspace list');
+    expect(command, HerdrClient.remoteCommand('herdr workspace list'));
     expect(closed, isFalse);
     workspaceQueries++;
     return '{"workspaces":[]}';
+  }
+
+  @override
+  Future<SSHSession> openPty({
+    required String command,
+    required int width,
+    required int height,
+  }) async {
+    ptyCommands.add(command);
+    throw StateError('no PTY in widget tests');
   }
 
   @override
@@ -66,6 +78,7 @@ class _Connector extends HostConnector {
   final credentials = <HostSecret>[];
   bool rejectConnection = false;
   Object? connectError;
+  List<HerdrSessionInfo> sessions = const [];
   bool missingHerdr = false;
   HostKeyMismatchError? mismatch;
 
@@ -94,7 +107,7 @@ class _Connector extends HostConnector {
     return ConnectResult(
       connection: connection,
       prefix: const HerdrPrefix(),
-      sessions: const [],
+      sessions: sessions,
     );
   }
 }
@@ -286,6 +299,26 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.textContaining('modo “check”'), findsOneWidget);
+  });
+
+  testWidgets('attaching a session finds herdr outside the SSH PATH', (
+    tester,
+  ) async {
+    await launch(tester);
+    connector.sessions = const [
+      HerdrSessionInfo(name: 'default', isDefault: true, running: true),
+    ];
+    await tapVisible(tester, find.text(savedHost.name));
+    await tapVisible(tester, find.text('default'));
+
+    expect(connector.connections.single.ptyCommands, [
+      HerdrClient.remoteCommand('herdr'),
+    ]);
+
+    // Let the terminal's pending reconnect delay fire after it is closed.
+    Navigator.of(tester.element(find.byType(TerminalScreen))).pop();
+    await advanceRoute(tester);
+    await tester.pump(const Duration(seconds: 10));
   });
 
   testWidgets('Herdr PATH error is actionable and can be dismissed',

@@ -224,6 +224,14 @@ class HerdrClient {
   static const detectionCommand = 'herdr session list --json';
   static const fallbackPaths = ['herdr', '~/.local/bin/herdr', '/usr/local/bin/herdr'];
 
+  /// Non-interactive SSH shells often miss the install directories probed by
+  /// [fallbackPaths]. Wrapped in `sh -c` because the login shell may be csh,
+  /// which has no `VAR=value command` syntax.
+  /// [command] goes inside single quotes unescaped: pass only constants or the
+  /// result of [buildAttachCommand].
+  static String remoteCommand(String command) =>
+      'sh -c \'PATH="\$PATH:\$HOME/.local/bin:/usr/local/bin" $command\'';
+
   /// Loads the host's Herdr prefix from `~/.config/herdr/config.toml`
   /// over SSH. Falls back to `ctrl+b` on any error.
   Future<HerdrPrefix> loadPrefix() async {
@@ -291,7 +299,7 @@ class HerdrClient {
   /// `herdr workspace list` has no --session flag in Herdr 0.9.5
   /// (see ARCHITECTURE.md), so only the default session is queried.
   Future<List<HerdrWorkspaceInfo>> listWorkspaces() async {
-    final out = await connection.execute('herdr workspace list');
+    final out = await connection.execute(remoteCommand('herdr workspace list'));
     try {
       return parseWorkspacesJson(out);
     } on FormatException {

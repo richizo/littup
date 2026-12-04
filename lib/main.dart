@@ -339,7 +339,11 @@ class _ConnectScreenState extends State<ConnectScreen> with WidgetsBindingObserv
                     title: name ?? 'herdr',
                     prefix: prefix,
                     theme: themeNotifier.value,
-                    openSession: (terminal) => _openPty(activeConn, cmd, terminal),
+                    openSession: (terminal) => _openPty(
+                      activeConn,
+                      HerdrClient.remoteCommand(cmd),
+                      terminal,
+                    ),
                   ),
                 ),
               );
@@ -353,7 +357,11 @@ class _ConnectScreenState extends State<ConnectScreen> with WidgetsBindingObserv
                     title: 'herdr',
                     prefix: prefix,
                     theme: themeNotifier.value,
-                    openSession: (terminal) => _openPty(activeConn, cmd, terminal),
+                    openSession: (terminal) => _openPty(
+                      activeConn,
+                      HerdrClient.remoteCommand(cmd),
+                      terminal,
+                    ),
                   ),
                 ),
               );
