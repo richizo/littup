@@ -74,6 +74,32 @@ CtrlResult applyCtrl(String data, {required bool armed, required bool locked}) {
   return CtrlResult(utf8.encode(data), armed);
 }
 
+/// xterm 4.0.0 reports wheel buttons as 68-71, which applications read as
+/// Shift+wheel and ignore. The standard codes are 64-67.
+class WheelFixMouseHandler implements TerminalMouseHandler {
+  const WheelFixMouseHandler();
+
+  @override
+  String? call(TerminalMouseEvent event) {
+    final report = defaultMouseHandler(event);
+    // The id check keeps this inert if a later xterm sends 64-67 itself.
+    if (report == null || !event.button.isWheel || event.button.id < 68) {
+      return report;
+    }
+    final wrong = event.button.id;
+    final right = wrong - 4;
+    return switch (event.state.mouseReportMode) {
+      MouseReportMode.sgr => report.replaceFirst('<$wrong;', '<$right;'),
+      MouseReportMode.urxvt =>
+        report.replaceFirst('[${32 + wrong};', '[${32 + right};'),
+      MouseReportMode.normal || MouseReportMode.utf => report.replaceFirst(
+          '[M${String.fromCharCode(32 + wrong)}',
+          '[M${String.fromCharCode(32 + right)}',
+        ),
+    };
+  }
+}
+
 class TerminalBridge {
   final void Function(List<int> bytes) write;
   final void Function(int width, int height)? resize;
@@ -83,7 +109,10 @@ class TerminalBridge {
 }
 
 class _TerminalScreenState extends State<TerminalScreen> {
-  late final Terminal _terminal = Terminal(maxLines: TerminalConfig().scrollback);
+  late final Terminal _terminal = Terminal(
+    maxLines: TerminalConfig().scrollback,
+    mouseHandler: const WheelFixMouseHandler(),
+  );
   TerminalBridge? _bridge;
   String? _error;
   bool _ready = false;
