@@ -1,7 +1,7 @@
 name: littup
 description: "littup — Android client to control Herdr sessions on your machine over SSH/Tailscale."
 publish_to: 'none'
-version: 0.1.3+4
+version: 0.1.4+5
 
 environment:
   sdk: ^3.3.0
