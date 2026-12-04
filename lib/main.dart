@@ -511,17 +511,12 @@ class _ConnectScreenState extends State<ConnectScreen> with WidgetsBindingObserv
     if (!mounted) return;
     final hasSecret =
         secret.password?.isNotEmpty == true || secret.privateKey?.isNotEmpty == true;
-    if (edit || !hasSecret) {
-      if (!edit) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(context.l10n.credentialNotSaved),
-          ),
-        );
-      }
+    if (edit) {
       await _newMachine(existing: h, secret: secret);
       return;
     }
+    // Tailscale SSH can authenticate without a stored password or key.
+    // Let the server respond before deciding whether to ask for credentials.
     try {
       await _connectWith(
         host: SshHost(hostname: h.hostname, port: h.port, username: h.username),
@@ -530,13 +525,19 @@ class _ConnectScreenState extends State<ConnectScreen> with WidgetsBindingObserv
         existing: h,
       );
     } catch (error) {
-      if (mounted) {
-        setState(() => _error = (
-          message: _connectionErrorMessage(error, context.l10n),
-          actionLabel: context.l10n.editMachine,
-          action: () => _editHost(h),
-        ));
+      if (!mounted) return;
+      if (!hasSecret && error is SSHAuthFailError) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(context.l10n.credentialNotSaved)),
+        );
+        await _newMachine(existing: h, secret: secret);
+        return;
       }
+      setState(() => _error = (
+        message: _connectionErrorMessage(error, context.l10n),
+        actionLabel: context.l10n.editMachine,
+        action: () => _editHost(h),
+      ));
     }
   }
 
@@ -1044,6 +1045,7 @@ class _MachineFormState extends State<_MachineForm> {
               obscureText: true,
               decoration: InputDecoration(
                 labelText: context.l10n.passwordField,
+                helperText: context.l10n.passwordHint,
               ),
             ),
             const SizedBox(height: 12),

@@ -64,6 +64,28 @@ flutter run
 > install only what you need (`flutter SDK`, `Android cmdline-tools`,
 > `platform-tools`, `platforms;android-34`, `build-tools;*`).
 
+## SSH over Tailscale
+
+Connect your Android device to the same tailnet and enter the server's
+Tailscale IP or MagicDNS name, the server username, and the SSH port.
+
+- **OpenSSH over Tailscale:** if built-in Tailscale SSH is disabled
+  (`tailscale set --ssh=false`), use the port where OpenSSH is already
+  listening and a password or private key accepted by that server. Tailscale
+  carries the connection; OpenSSH handles authentication. You don't need to
+  expose the port to the public internet.
+- **Built-in Tailscale SSH:** use port 22 and leave both credential fields
+  blank. Your tailnet SSH policy must allow your identity and the server
+  username. If the policy requires check-mode approval, complete it in a
+  compatible SSH client on the same device and try again. LittUP does not
+  currently display the approval link, and policies that require approval
+  for every connection are not supported by this workaround.
+
+Before switching SSH servers on the same address and port, verify that you
+have another way in. If LittUP warns about a changed host key, verify the
+new fingerprint through a trusted channel before forgetting the old pin.
+See the [Tailscale SSH documentation](https://tailscale.com/docs/features/tailscale-ssh).
+
 ## Tests
 
 ```sh
