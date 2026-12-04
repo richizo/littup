@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:xterm/xterm.dart';
 
+import 'package:littup/l10n/l10n.dart';
 import 'package:littup/herdr/herdr_service.dart';
 import 'package:littup/terminal/terminal_config.dart';
 import 'package:littup/theme/littup_themes.dart';
@@ -110,11 +111,12 @@ class TerminalBridge {
 
 class _TerminalScreenState extends State<TerminalScreen> {
   late final Terminal _terminal = Terminal(
-    maxLines: TerminalConfig().scrollback,
+    maxLines: const TerminalConfig().scrollback,
     mouseHandler: const WheelFixMouseHandler(),
   );
   TerminalBridge? _bridge;
   String? _error;
+  bool _reconnecting = false;
   bool _ready = false;
   double _scale = 1.0;
   double _baseScale = 1.0;
@@ -157,12 +159,18 @@ class _TerminalScreenState extends State<TerminalScreen> {
       if (!mounted) return;
       if (_retry < 3) {
         _retry++;
-        setState(() => _error = 'Reconnecting (attempt $_retry)...\n$e');
+        setState(() {
+          _reconnecting = true;
+          _error = '$e';
+        });
         await Future.delayed(_reconnectDelayFor(_retry));
         if (!mounted) return;
         return _open();
       }
-      setState(() => _error = '$e');
+      setState(() {
+        _reconnecting = false;
+        _error = '$e';
+      });
     }
   }
 
@@ -230,7 +238,7 @@ class _TerminalScreenState extends State<TerminalScreen> {
                     children: [
                       Icon(Icons.error_outline, size: 18, color: c.danger),
                       const SizedBox(width: 8),
-                      const Text('Sessão fechada', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
+                      Text(context.l10n.sessionClosed, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
                     ],
                   ),
                   const SizedBox(height: 6),
@@ -239,7 +247,7 @@ class _TerminalScreenState extends State<TerminalScreen> {
                   SizedBox(
                     height: 44,
                     width: double.infinity,
-                    child: OutlinedButton(onPressed: () => Navigator.maybePop(context), child: const Text('Voltar')),
+                    child: OutlinedButton(onPressed: () => Navigator.maybePop(context), child: Text(context.l10n.back)),
                   ),
                 ],
               ),
@@ -257,7 +265,12 @@ class _TerminalScreenState extends State<TerminalScreen> {
             children: [
               const CircularProgressIndicator(),
               const SizedBox(height: 12),
-              Text(_error!, textAlign: TextAlign.center),
+              Text(
+                _reconnecting
+                    ? '${context.l10n.reconnecting(_retry)}\n$_error'
+                    : _error!,
+                textAlign: TextAlign.center,
+              ),
               const SizedBox(height: 12),
               SizedBox(
                 height: 44,
@@ -269,7 +282,7 @@ class _TerminalScreenState extends State<TerminalScreen> {
                     });
                     _open();
                   },
-                  child: const Text('Tentar de novo'),
+                  child: Text(context.l10n.tryAgain),
                 ),
               ),
             ],
@@ -290,8 +303,8 @@ class _TerminalScreenState extends State<TerminalScreen> {
         actions: [
           PopupMenuButton<String>(
             itemBuilder: (context) => [
-              const PopupMenuItem(value: 'dec', child: Text('A− (fonte menor)')),
-              const PopupMenuItem(value: 'inc', child: Text('A+ (fonte maior)')),
+              PopupMenuItem(value: 'dec', child: Text(context.l10n.smallerFont)),
+              PopupMenuItem(value: 'inc', child: Text(context.l10n.largerFont)),
             ],
             onSelected: (v) => setState(
               () => _scale = (v == 'inc' ? _scale + 0.2 : _scale - 0.2).clamp(0.6, 2.5),
@@ -406,13 +419,13 @@ class _TerminalScreenState extends State<TerminalScreen> {
                         childAspectRatio: 1.0,
                         mainAxisExtent: 64,
                         children: [
-                          ChordKey(keyChar: 'c', label: 'nova aba', onTap: () => _chord([0x63])),
+                          ChordKey(keyChar: 'c', label: context.l10n.chordNewTab, onTap: () => _chord([0x63])),
                           ChordKey(keyChar: 'w', label: 'workspaces', onTap: () => _chord([0x77])),
-                          ChordKey(keyChar: 'g', label: 'ir para', onTap: () => _chord([0x67])),
+                          ChordKey(keyChar: 'g', label: context.l10n.chordGoTo, onTap: () => _chord([0x67])),
                           ChordKey(keyChar: 'z', label: 'zoom', onTap: () => _chord([0x7A])),
-                          ChordKey(keyChar: 'n', label: 'próxima', onTap: () => _chord([0x6E])),
-                          ChordKey(keyChar: 'p', label: 'anterior', onTap: () => _chord([0x70])),
-                          ChordKey(keyChar: 'x', label: 'fechar', danger: true, onTap: () => _chord([0x78])),
+                          ChordKey(keyChar: 'n', label: context.l10n.chordNext, onTap: () => _chord([0x6E])),
+                          ChordKey(keyChar: 'p', label: context.l10n.chordPrevious, onTap: () => _chord([0x70])),
+                          ChordKey(keyChar: 'x', label: context.l10n.chordClose, danger: true, onTap: () => _chord([0x78])),
                           ChordKey(keyChar: 'q', label: 'detach', onTap: () => _chord([0x71])),
                         ],
                       ),

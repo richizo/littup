@@ -6,7 +6,7 @@ import 'package:littup/main.dart';
 void main() {
   testWidgets('cockpit renders machines screen', (WidgetTester tester) async {
     await tester.pumpWidget(const LittupApp());
-    expect(find.text('Suas máquinas'), findsOneWidget);
-    expect(find.text('Nova máquina'), findsOneWidget);
+    expect(find.text('Your machines'), findsOneWidget);
+    expect(find.text('New machine'), findsOneWidget);
   });
 }

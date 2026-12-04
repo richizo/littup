@@ -38,16 +38,22 @@ void main() {
   late _Herdr herdr;
   late ValueNotifier<List<HerdrWorkspaceInfo>> sink;
   late List<String> notifications;
+  late List<(String, String)> messages;
   late HookService service;
 
   setUp(() {
     herdr = _Herdr();
     sink = ValueNotifier([]);
     notifications = [];
+    messages = [];
     service = HookService(
       herdr: herdr,
       sink: sink,
-      notify: (id, title, body) async => notifications.add(id),
+      notify: (id, title, body) async {
+        messages.add((title, body));
+        notifications.add(id);
+      },
+      blockedMessage: (workspace) => (title: 'title', body: 'body $workspace'),
     );
   });
 
@@ -78,6 +84,7 @@ void main() {
 
     expect(sink.value, [blocked]);
     expect(notifications, ['agent']);
+    expect(messages, [('title', 'body review')]);
     service.stop();
   });
 

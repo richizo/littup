@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:xterm/xterm.dart';
 
+import 'package:littup/l10n/l10n.dart';
 import 'package:littup/theme/littup_themes.dart';
 import 'package:littup/ui/terminal_screen.dart';
 
@@ -13,6 +14,8 @@ void main() {
   ) async {
     final sent = <String>[];
     await tester.pumpWidget(MaterialApp(
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
       theme: littupThemes.first.toThemeData(),
       home: TerminalScreen(
         title: 'herdr',

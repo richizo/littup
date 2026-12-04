@@ -9,6 +9,9 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  intl: any
   # SSH client (pure Dart) — host auth, PTY channels, key auth.
   dartssh2: ^3.0.0
   # Terminal emulator (xterm rendering, SGR, scrollback).
@@ -31,6 +34,7 @@ dev_dependencies:
   test: ^1.24.0
 
 flutter:
+  generate: true
   uses-material-design: true
   fonts:
     - family: Instrument Sans

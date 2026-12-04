@@ -18,11 +18,11 @@ class _Connection implements SshConnection {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
-Future<String> _detectionMessage(List<Object> errors) async {
+Future<HerdrException> _detectionError(List<Object> errors) async {
   try {
     await HerdrClient(_Connection(errors)).listRunning();
   } on HerdrException catch (e) {
-    return e.message;
+    return e;
   }
   fail('listRunning should throw');
 }
@@ -49,30 +49,31 @@ void main() {
     expect(classifyConnectError(timedOut, 'SSH-2.0-OpenSSH_9.6'), same(timedOut));
   });
 
-  test('missing herdr shows the PATH hint without an error type', () async {
-    final message = await _detectionMessage([notFound, notFound, notFound]);
+  test('missing herdr is reported without a client error type', () async {
+    final error = await _detectionError([notFound, notFound, notFound]);
 
-    expect(message, contains('PATH'));
-    expect(message, isNot(contains('(')));
+    expect(error.kind, HerdrError.notFound);
+    expect(error.cause, isNull);
   });
 
   test('exit 126 is reported as not executable', () async {
-    final message = await _detectionMessage([const SshExitError(126), notFound, notFound]);
+    final error = await _detectionError([const SshExitError(126), notFound, notFound]);
 
-    expect(message, contains('permissão de execução'));
+    expect(error.kind, HerdrError.notExecutable);
   });
 
   test('a later real failure wins over exit 126', () async {
-    final message = await _detectionMessage(
+    final error = await _detectionError(
       [const SshExitError(126), const SshExitError(1), notFound],
     );
 
-    expect(message, contains('código 1'));
+    expect(error.kind, HerdrError.detectionFailed);
+    expect(error.exitCode, 1);
   });
 
   test('an earlier timeout is not hidden by a later 127', () async {
-    final message = await _detectionMessage([TimeoutException('slow'), notFound, notFound]);
+    final error = await _detectionError([TimeoutException('slow'), notFound, notFound]);
 
-    expect(message, contains('TimeoutException'));
+    expect(error.cause, 'TimeoutException');
   });
 }

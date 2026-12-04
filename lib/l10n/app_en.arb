@@ -1,0 +1,136 @@
+{
+  "@@locale": "en",
+  "sessionClosedNotice": "[session closed]",
+  "errorHostKeyChanged": "The SSH host key changed. The connection was stopped. Use “Forget host key” only if you confirmed the change is legitimate.",
+  "errorTailscaleSshAuth": "This machine uses Tailscale SSH, which ignores passwords and keys. To use a password or key, run “sudo tailscale set --ssh=false” on the server or connect on another port.",
+  "errorTailscaleSshTimeout": "Tailscale SSH did not finish authentication in time. If the tailnet uses “check” mode, LittUP does not show the approval link yet: approve with another SSH client on this device and try again.",
+  "errorHostKeyUnverified": "Could not verify the SSH host key.",
+  "errorHostKeyReset": "Could not forget the stored host key.",
+  "errorHostStorage": "SSH connected, but the machine data could not be saved on this device.",
+  "errorAuthFailed": "SSH authentication failed. Check the password or private key.",
+  "errorAuthInterrupted": "The SSH connection was interrupted before authentication. Check the network and try again.",
+  "errorKeyFormat": "Check the PEM private key format.",
+  "errorTimeout": "The connection took too long. Check that the machine is reachable.",
+  "errorRefused": "Connection refused. Check that sshd is running and the port is correct.",
+  "errorUnreachable": "Machine unreachable. Check the network and that the Tailscale VPN is on.",
+  "errorUnknown": "Could not connect. Check the machine data and try again.",
+  "herdrDetectionFailed": "SSH connected and Herdr was found, but \"herdr session list --json\" failed (code {code}). Run that command on the server to see the error.",
+  "@herdrDetectionFailed": {
+    "placeholders": {
+      "code": {
+        "type": "int"
+      }
+    }
+  },
+  "herdrNotExecutable": "SSH connected, but Herdr could not be executed (code 126). Check the execute permission and that the binary is compatible with the server.",
+  "herdrNotFound": "SSH connected, but Herdr could not be detected. Check that the herdr command is in the non-interactive SSH PATH. Make sure ~/.local/bin is in PATH if Herdr is installed there.",
+  "herdrInvalidSessions": "SSH connected, but Herdr returned an invalid session list.",
+  "herdrInvalidWorkspaces": "Herdr returned an invalid workspace list.",
+  "notificationBlockedTitle": "Blocked agent",
+  "notificationBlockedBody": "{workspace} needs your attention",
+  "@notificationBlockedBody": {
+    "placeholders": {
+      "workspace": {
+        "type": "String"
+      }
+    }
+  },
+  "workspaceFocusFailed": "Could not focus the chosen workspace.",
+  "appearance": "Appearance",
+  "appearanceHint": "The theme paints the terminal and the whole app.",
+  "credentialsReadFailed": "Could not read the machine's credentials.",
+  "tryAgain": "Try again",
+  "credentialNotSaved": "Credential not saved. Enter a password or key.",
+  "editMachine": "Edit machine",
+  "hostCopyName": "{name} (copy)",
+  "@hostCopyName": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "hostKeysForgotten": "Host keys forgotten.",
+  "theme": "Theme",
+  "yourMachines": "Your machines",
+  "noSavedMachines": "No saved machines",
+  "noMachinesYet": "No machines yet. Tap \"New machine\" to connect.",
+  "newMachine": "New machine",
+  "keysInKeystore": "keys stored in the Android Keystore",
+  "noResponse": "no response",
+  "tailscaleOnHint": "Is Tailscale on?",
+  "edit": "Edit",
+  "duplicate": "Duplicate",
+  "forgetHostKey": "Forget host key",
+  "remove": "Remove",
+  "somethingFailed": "Something failed here",
+  "dismissError": "Dismiss error",
+  "forgetHostKeyQuestion": "Forget host key?",
+  "forgetHostKeyDetails": "Confirm the change through a trusted channel before continuing.\n\nStored fingerprint: {pinned}\nReceived fingerprint: {presented}",
+  "@forgetHostKeyDetails": {
+    "placeholders": {
+      "pinned": {
+        "type": "String"
+      },
+      "presented": {
+        "type": "String"
+      }
+    }
+  },
+  "cancel": "Cancel",
+  "forgetKey": "Forget key",
+  "sshOrTailscaleHost": "SSH or Tailscale host",
+  "hostField": "Host (IP, tailnet IP or MagicDNS)",
+  "requiredField": "Required",
+  "userField": "User",
+  "portField": "Port",
+  "passwordField": "Password (leave empty for key auth)",
+  "privateKeyField": "Private key PEM (optional)",
+  "savedKeyHelper": "Key saved. Paste another to replace it.",
+  "savedKeyWillBeRemoved": "The saved key will be removed on connect.",
+  "removeSavedKey": "Remove saved key",
+  "keepSavedKey": "Keep saved key",
+  "rememberCredentials": "Remember credentials on this device",
+  "connect": "Connect",
+  "agents": "Agents",
+  "blockedCount": "blocked",
+  "workingCount": "running",
+  "doneCount": "done",
+  "noActiveSession": "No active session",
+  "openShell": "Open shell",
+  "tabCount": "{count, plural, one{{count} tab} other{{count} tabs}}",
+  "@tabCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "serverActive": "server running",
+  "plainShell": "Plain shell (without Herdr).",
+  "reconnecting": "Reconnecting (attempt {attempt})...",
+  "@reconnecting": {
+    "placeholders": {
+      "attempt": {
+        "type": "int"
+      }
+    }
+  },
+  "sessionClosed": "Session closed",
+  "back": "Back",
+  "smallerFont": "A− (smaller font)",
+  "largerFont": "A+ (larger font)",
+  "chordNewTab": "new tab",
+  "chordGoTo": "go to",
+  "chordNext": "next",
+  "chordPrevious": "previous",
+  "chordClose": "close",
+  "couldNotOpen": "Could not open {url}",
+  "@couldNotOpen": {
+    "placeholders": {
+      "url": {
+        "type": "String"
+      }
+    }
+  }
+}

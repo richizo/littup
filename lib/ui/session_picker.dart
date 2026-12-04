@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
 
+import 'package:littup/l10n/l10n.dart';
 import 'package:littup/herdr/herdr_service.dart';
 import 'package:littup/theme/littup_themes.dart';
 import 'package:littup/ui/widgets/cockpit.dart';
 
-/// "Agentes": machine pill, Segmented Herdr/Shell, stat counters,
+/// Agents screen: machine pill, Segmented Herdr/Shell, stat counters,
 /// LittCard per running session. Empty state shows `herdr` command.
 class SessionPicker extends StatefulWidget {
   final List<HerdrSessionInfo> sessions;
@@ -72,7 +73,7 @@ class _SessionPickerState extends State<SessionPicker> {
               child: ListView(
                 padding: const EdgeInsets.all(16),
                 children: [
-                  const Text('Agentes', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700, letterSpacing: -0.66)),
+                  Text(context.l10n.agents, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700, letterSpacing: -0.66)),
                   const SizedBox(height: 12),
                   Segmented(
                     options: const ['Herdr', 'Shell'],
@@ -86,11 +87,11 @@ class _SessionPickerState extends State<SessionPicker> {
                       int cnt(HerdrAgentState s) => live.where((w) => w.state == s).length;
                       return Row(
                         children: [
-                          Expanded(child: StatCounter(count: cnt(HerdrAgentState.blocked), label: 'bloqueado', state: AgentState.blocked)),
+                          Expanded(child: StatCounter(count: cnt(HerdrAgentState.blocked), label: context.l10n.blockedCount, state: AgentState.blocked)),
                           const SizedBox(width: 8),
-                          Expanded(child: StatCounter(count: cnt(HerdrAgentState.working), label: 'rodando', state: AgentState.working)),
+                          Expanded(child: StatCounter(count: cnt(HerdrAgentState.working), label: context.l10n.workingCount, state: AgentState.working)),
                           const SizedBox(width: 8),
-                          Expanded(child: StatCounter(count: cnt(HerdrAgentState.done), label: 'prontos', state: AgentState.done)),
+                          Expanded(child: StatCounter(count: cnt(HerdrAgentState.done), label: context.l10n.doneCount, state: AgentState.done)),
                         ],
                       );
                     },
@@ -133,7 +134,7 @@ class _HerdrTab extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text('Nenhuma sessão ativa', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
+            Text(context.l10n.noActiveSession, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
             const SizedBox(height: 8),
             Container(
               width: double.infinity,
@@ -150,7 +151,7 @@ class _HerdrTab extends StatelessWidget {
               width: double.infinity,
               child: OutlinedButton(
                 onPressed: onShell,
-                child: const Text('Abrir shell'),
+                child: Text(context.l10n.openShell),
               ),
             ),
           ],
@@ -194,7 +195,7 @@ class _HerdrTab extends StatelessWidget {
                             overflow: TextOverflow.ellipsis,
                           ),
                           Text(
-                            '${w.id} · ${w.tabCount} aba(s)',
+                            '${w.id} · ${context.l10n.tabCount(w.tabCount)}',
                             style: TextStyle(fontFamily: 'JetBrains Mono', fontSize: 10.5, color: c.textDim),
                           ),
                         ],
@@ -229,7 +230,7 @@ class _HerdrTab extends StatelessWidget {
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                       decoration: BoxDecoration(color: c.surfaceHigh, borderRadius: BorderRadius.circular(6)),
-                      child: Text('servidor ativo', style: TextStyle(fontSize: 9, color: c.textDim)),
+                      child: Text(context.l10n.serverActive, style: TextStyle(fontSize: 9, color: c.textDim)),
                     ),
                     const SizedBox(width: 8),
                     const Icon(Icons.chevron_right, size: 20),
@@ -253,12 +254,12 @@ class _ShellTab extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text('Shell simples (sem Herdr).', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
+          Text(context.l10n.plainShell, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
           const SizedBox(height: 12),
           SizedBox(
             height: 44,
             width: double.infinity,
-            child: FilledButton(onPressed: onShell, child: const Text('Abrir shell')),
+            child: FilledButton(onPressed: onShell, child: Text(context.l10n.openShell)),
           ),
         ],
       ),

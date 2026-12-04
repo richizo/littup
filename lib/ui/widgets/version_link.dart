@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'package:littup/l10n/l10n.dart';
+
 import '../../theme/littup_themes.dart';
 
 final _projectUrl = Uri.parse('https://github.com/richizo/littup');
@@ -24,13 +26,14 @@ class _VersionLinkState extends State<VersionLink> {
 
   Future<void> _openProject() async {
     final messenger = ScaffoldMessenger.of(context);
+    final message = context.l10n.couldNotOpen('$_projectUrl');
     var opened = false;
     try {
       opened = await widget.open(_projectUrl);
     } catch (_) {}
     if (opened) return;
     messenger.showSnackBar(
-      SnackBar(content: Text('Não foi possível abrir $_projectUrl')),
+      SnackBar(content: Text(message)),
     );
   }
 
