@@ -210,6 +210,10 @@ class SshConnection {
     }
   }
 
+  // No `environment:` on exec/PTY requests: sshd rejects `env` channel
+  // requests for variables outside AcceptEnv (e.g. TERM), which makes
+  // dartssh2 throw SSHChannelRequestError. The PTY type carries TERM.
+
   /// Non-interactive exec (no PTY), 10s timeout. Returns stdout only
   /// (stderr is discarded) so JSON parsing is not polluted.
   Future<String> execute(String command) async {
@@ -218,7 +222,6 @@ class SshConnection {
           command,
           stdout: true,
           stderr: false,
-          environment: {'TERM': 'xterm-256color'},
         )
         .timeout(const Duration(seconds: 10));
     final code = result.exitCode;
@@ -240,7 +243,6 @@ class SshConnection {
         width: width,
         height: height,
       ),
-      environment: {'TERM': 'xterm-256color'},
     );
   }
 
