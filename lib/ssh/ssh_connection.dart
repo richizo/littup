@@ -101,6 +101,20 @@ class TailscaleSshAuthError implements Exception {
   String toString() => 'Tailscale SSH rejected authentication: $cause';
 }
 
+/// Only a rejected authentication says anything about Tailscale SSH;
+/// timeouts and dropped connections ([SSHAuthAbortError]) pass through.
+Object classifyConnectError(Object error, String? remoteVersion) =>
+    error is SSHAuthFailError && (remoteVersion?.contains('Tailscale') ?? false)
+        ? TailscaleSshAuthError(error)
+        : error;
+
+class SshExitError implements Exception {
+  final int exitCode;
+  const SshExitError(this.exitCode);
+  @override
+  String toString() => 'Command exited with code $exitCode';
+}
+
 class SshConnection {
   final SshHost host;
   final SSHClient _client;
@@ -176,11 +190,10 @@ class SshConnection {
       if (mismatch case final error?) {
         Error.throwWithStackTrace(error, stackTrace);
       }
-      if (error is SSHAuthError &&
-          (remoteVersion?.contains('Tailscale') ?? false)) {
-        Error.throwWithStackTrace(TailscaleSshAuthError(error), stackTrace);
-      }
-      rethrow;
+      Error.throwWithStackTrace(
+        classifyConnectError(error, remoteVersion),
+        stackTrace,
+      );
     }
   }
 
@@ -197,7 +210,7 @@ class SshConnection {
         .timeout(const Duration(seconds: 10));
     final code = result.exitCode;
     if (code != null && code != 0) {
-      throw StateError('Command exited with code $code: $command');
+      throw SshExitError(code);
     }
     return utf8.decode(result.stdout, allowMalformed: true);
   }

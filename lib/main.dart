@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io' show SocketException;
 
-import 'package:dartssh2/dartssh2.dart' show SSHAuthError, SSHHostkeyError, SSHKeyDecodeError;
+import 'package:dartssh2/dartssh2.dart' show SSHAuthAbortError, SSHAuthFailError, SSHHostkeyError, SSHKeyDecodeError;
 import 'package:flutter/material.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter/services.dart';
@@ -163,14 +163,17 @@ String _connectionErrorMessage(Object error) => switch (error) {
     'Use “Esquecer chave do host” somente se você confirmou que a troca é legítima.',
   TailscaleSshAuthError() =>
     'Esta máquina usa Tailscale SSH, que ignora senha e chave. '
-    'No servidor, rode “sudo tailscale set --ssh=false” para usar o sshd normal '
+    'Para usar senha ou chave, rode “sudo tailscale set --ssh=false” no servidor '
     'ou conecte em outra porta.',
   SSHHostkeyError() => 'Não foi possível verificar a chave do host SSH.',
   _HostKeyResetException() => 'Não foi possível esquecer a chave do host guardada.',
   _HostStorageException() =>
     'O SSH conectou, mas não foi possível salvar os dados da máquina neste aparelho.',
-  SSHAuthError() =>
+  SSHAuthFailError() =>
     'Falha na autenticação SSH. Confira a senha ou a chave privada.',
+  SSHAuthAbortError() =>
+    'A conexão SSH foi interrompida antes de autenticar. '
+    'Confira a rede e tente novamente.',
   SSHKeyDecodeError() || FormatException() || UnsupportedError() =>
     'Confira o formato da chave privada PEM.',
   TimeoutException() =>

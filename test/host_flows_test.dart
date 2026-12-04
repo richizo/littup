@@ -1,6 +1,6 @@
 import 'dart:io';
 
-import 'package:dartssh2/dartssh2.dart' show SSHAuthFailError;
+import 'package:dartssh2/dartssh2.dart' show SSHAuthAbortError, SSHAuthFailError;
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -65,6 +65,7 @@ class _Connector extends HostConnector {
   final connections = <_SshConnection>[];
   final credentials = <HostSecret>[];
   bool rejectConnection = false;
+  Object? connectError;
   bool missingHerdr = false;
   HostKeyMismatchError? mismatch;
 
@@ -80,6 +81,7 @@ class _Connector extends HostConnector {
     credentials.add(HostSecret(password: password, privateKey: privateKeyPem));
     if (rejectConnection) throw SSHAuthFailError('Authentication rejected');
     if (mismatch case final error?) throw error;
+    if (connectError case final error?) throw error;
     final connection = _SshConnection(missingHerdr: missingHerdr);
     connections.add(connection);
     if (missingHerdr) {
@@ -262,6 +264,19 @@ void main() {
     final secret = await repo.getSecret(savedHost.id);
     expect(secret.password, isNull);
     expect(secret.privateKey, isNull);
+  });
+
+  testWidgets('interrupted authentication does not blame the credentials', (
+    tester,
+  ) async {
+    await launch(tester);
+    connector.connectError = SSHAuthAbortError('Authentication timed out');
+    await tester.tap(find.text(savedHost.name));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('interrompida antes de autenticar'),
+        findsOneWidget);
+    expect(find.text(authFailure), findsNothing);
   });
 
   testWidgets('Herdr PATH error is actionable and can be dismissed',
