@@ -15,6 +15,7 @@ import 'package:littup/hosts/host_probe.dart';
 import 'package:littup/hosts/host_repository.dart';
 import 'package:littup/hosts/saved_host.dart';
 import 'package:littup/l10n/l10n.dart';
+import 'package:littup/ssh/reconnecting_connection.dart';
 import 'package:littup/ssh/ssh_connection.dart';
 import 'package:littup/theme/littup_themes.dart';
 import 'package:littup/ui/session_picker.dart';
@@ -143,6 +144,9 @@ Future<TerminalBridge> _openPty(
     terminal.write('\r\n$closedNotice\r\n');
   });
   return TerminalBridge(
+    lost: session.done.then(
+      (_) => session.exitCode == null && session.exitSignal == null,
+    ),
     write: (bytes) => session.write(Uint8List.fromList(bytes)),
     resize: (w, h) => session.resizeTerminal(w, h),
     close: () async {
@@ -203,6 +207,8 @@ class _ConnectScreenState extends State<ConnectScreen> with WidgetsBindingObserv
   final ProbeController _probes = ProbeController();
   Timer? _probeTimer;
   HookService? _activeHook;
+  ReconnectingConnection? _activeConnection;
+  Timer? _heartbeat;
 
   @override
   void initState() {
@@ -216,10 +222,13 @@ class _ConnectScreenState extends State<ConnectScreen> with WidgetsBindingObserv
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.paused) {
       _probeTimer?.cancel();
+      _heartbeat?.cancel();
       _activeHook?.stop();
     } else if (state == AppLifecycleState.resumed) {
       _refreshHosts();
       _startProbeTimer();
+      unawaited(_activeConnection?.checkAlive() ?? Future<void>.value());
+      if (_activeConnection != null) _startHeartbeat();
       _activeHook?.start();
     }
   }
@@ -235,6 +244,15 @@ class _ConnectScreenState extends State<ConnectScreen> with WidgetsBindingObserv
     }
   }
 
+  // The SSH library keepalive never gives up on a silent peer.
+  void _startHeartbeat() {
+    _heartbeat?.cancel();
+    _heartbeat = Timer.periodic(
+      const Duration(seconds: 15),
+      (_) => _activeConnection?.checkAlive(),
+    );
+  }
+
   void _startProbeTimer() {
     _probeTimer?.cancel();
     _probeTimer = Timer.periodic(const Duration(seconds: 30), (_) => _refreshHosts());
@@ -244,6 +262,7 @@ class _ConnectScreenState extends State<ConnectScreen> with WidgetsBindingObserv
   void dispose() {
     _activeHook?.stop();
     _probeTimer?.cancel();
+    _heartbeat?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     _probes.dispose();
     _hostsNotifier.dispose();
@@ -274,8 +293,17 @@ class _ConnectScreenState extends State<ConnectScreen> with WidgetsBindingObserv
         password: secret.password,
         privateKeyPem: secret.privateKey,
       );
-      conn = result.connection;
-      final activeConn = result.connection;
+      final activeConn = ReconnectingConnection(
+        result.connection,
+        () => connector.redial(
+          host: host,
+          password: secret.password,
+          privateKeyPem: secret.privateKey,
+        ),
+      );
+      conn = activeConn;
+      _activeConnection = activeConn;
+      _startHeartbeat();
       final prefix = result.prefix;
       final sessions = result.sessions;
       final herdr = HerdrClient(activeConn);
@@ -348,6 +376,9 @@ class _ConnectScreenState extends State<ConnectScreen> with WidgetsBindingObserv
                     title: name ?? 'herdr',
                     prefix: prefix,
                     theme: themeNotifier.value,
+                    describeError: (error) =>
+                        _connectionErrorMessage(error, routeContext.l10n),
+                    isFatal: isFatalConnectError,
                     openSession: (terminal) => _openPty(
                       activeConn,
                       HerdrClient.remoteCommand(cmd),
@@ -386,6 +417,9 @@ class _ConnectScreenState extends State<ConnectScreen> with WidgetsBindingObserv
                     title: 'herdr',
                     prefix: prefix,
                     theme: themeNotifier.value,
+                    describeError: (error) =>
+                        _connectionErrorMessage(error, routeContext.l10n),
+                    isFatal: isFatalConnectError,
                     openSession: (terminal) => _openPty(
                       activeConn,
                       HerdrClient.remoteCommand(cmd),
@@ -403,6 +437,9 @@ class _ConnectScreenState extends State<ConnectScreen> with WidgetsBindingObserv
                     title: 'shell',
                     prefix: prefix,
                     theme: themeNotifier.value,
+                    describeError: (error) =>
+                        _connectionErrorMessage(error, routeContext.l10n),
+                    isFatal: isFatalConnectError,
                     openSession: (terminal) => _openPty(
                       activeConn,
                       'sh -l',
@@ -419,6 +456,8 @@ class _ConnectScreenState extends State<ConnectScreen> with WidgetsBindingObserv
     } finally {
       _activeHook?.stop();
       _activeHook = null;
+      _activeConnection = null;
+      _heartbeat?.cancel();
       try {
         await conn?.close();
       } finally {

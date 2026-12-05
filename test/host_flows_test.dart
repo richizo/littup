@@ -52,6 +52,12 @@ class _SshConnection implements SshConnection {
   var closed = false;
 
   @override
+  bool get isClosed => closed;
+
+  @override
+  Future<void> ping() async {}
+
+  @override
   Future<String> execute(String command) async {
     if (missingHerdr) throw StateError('raw remote diagnostic');
     expect(closed, isFalse);
@@ -86,6 +92,20 @@ class _SshConnection implements SshConnection {
 
 class _Connector extends HostConnector {
   final connections = <_SshConnection>[];
+  var redials = 0;
+
+  @override
+  Future<SshConnection> redial({
+    required SshHost host,
+    String? password,
+    String? privateKeyPem,
+  }) async {
+    redials++;
+    final connection = _SshConnection(missingHerdr: false)
+      ..workspaces = workspaces;
+    connections.add(connection);
+    return connection;
+  }
   final credentials = <HostSecret>[];
   bool rejectConnection = false;
   Object? connectError;
@@ -617,5 +637,21 @@ void main() {
     await tester.pump(const Duration(seconds: 30));
     expect(connection.workspaceQueries, 3);
     expect(connection.closed, isTrue);
+  });
+
+  testWidgets('a dropped connection is dialed again on the next action', (
+    tester,
+  ) async {
+    await launch(tester);
+    await tapVisible(tester, find.text(savedHost.name));
+    connector.connections.single.closed = true;
+
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await advanceRoute(tester);
+
+    expect(connector.redials, 1);
+    await returnToHosts(tester);
+    expect(connector.connections.last.closed, isTrue);
   });
 }

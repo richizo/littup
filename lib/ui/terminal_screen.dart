@@ -21,10 +21,17 @@ class TerminalScreen extends StatefulWidget {
   /// Runs the PTY command and returns a session-like bridge.
   final Future<TerminalBridge> Function(Terminal terminal) openSession;
 
+  final String Function(Object error)? describeError;
+
+  /// Errors for which automatic retries stop.
+  final bool Function(Object error)? isFatal;
+
   const TerminalScreen({
     super.key,
     required this.title,
     required this.openSession,
+    this.describeError,
+    this.isFatal,
     this.prefix = const HerdrPrefix(),
     this.theme = const LittupTheme(
       slug: 'matrix',
@@ -106,7 +113,16 @@ class TerminalBridge {
   final void Function(int width, int height)? resize;
   final Future<void> Function()? close;
 
-  const TerminalBridge({required this.write, this.resize, this.close});
+  /// Completes when the session ends: true if the connection was lost, false
+  /// if the remote command exited.
+  final Future<bool>? lost;
+
+  const TerminalBridge({
+    required this.write,
+    this.resize,
+    this.close,
+    this.lost,
+  });
 }
 
 class _TerminalScreenState extends State<TerminalScreen> {
@@ -118,6 +134,11 @@ class _TerminalScreenState extends State<TerminalScreen> {
   String? _error;
   bool _reconnecting = false;
   bool _ready = false;
+  bool _ended = false;
+  bool _opening = false;
+  // Bounds automatic reopening of sessions that drop right after opening.
+  int _drops = 0;
+  final Stopwatch _uptime = Stopwatch();
   double _scale = 1.0;
   double _baseScale = 1.0;
   int _retry = 0;
@@ -126,6 +147,7 @@ class _TerminalScreenState extends State<TerminalScreen> {
   bool _ctrlArmed = false;
   bool _ctrlLocked = false;
   Timer? _repeatTimer;
+  Timer? _reopenTimer;
 
   @override
   void initState() {
@@ -144,34 +166,81 @@ class _TerminalScreenState extends State<TerminalScreen> {
   }
 
   Future<void> _open() async {
+    if (_opening) return;
+    _opening = true;
     try {
-      final bridge = await widget.openSession(_terminal);
-      if (!mounted) {
-        await bridge.close?.call();
-        return;
-      }
-      setState(() {
-        _bridge = bridge;
-        _ready = true;
-        _error = null;
-      });
-    } catch (e) {
-      if (!mounted) return;
-      if (_retry < 3) {
-        _retry++;
-        setState(() {
-          _reconnecting = true;
-          _error = '$e';
-        });
-        await Future.delayed(_reconnectDelayFor(_retry));
-        if (!mounted) return;
-        return _open();
-      }
-      setState(() {
-        _reconnecting = false;
-        _error = '$e';
-      });
+      await _openWithRetry();
+    } finally {
+      _opening = false;
+      // The retry button depends on this flag.
+      if (mounted) setState(() {});
     }
+  }
+
+  Future<void> _openWithRetry() async {
+    while (mounted) {
+      try {
+        final bridge = await widget.openSession(_terminal);
+        if (!mounted) {
+          await bridge.close?.call();
+          return;
+        }
+        _uptime
+          ..reset()
+          ..start();
+        setState(() {
+          _bridge = bridge;
+          _ready = true;
+          _ended = false;
+          _reconnecting = false;
+          _error = null;
+          _retry = 0;
+        });
+        bridge.lost?.then((lost) => _onSessionEnd(bridge, lost));
+        return;
+      } catch (e) {
+        if (!mounted) return;
+        final retry = _retry < 3 && !(widget.isFatal?.call(e) ?? false);
+        if (retry) _retry++;
+        setState(() {
+          _reconnecting = retry;
+          _error = widget.describeError?.call(e) ?? '$e';
+        });
+        if (!retry) return;
+        await Future.delayed(_reconnectDelayFor(_retry));
+      }
+    }
+  }
+
+  void _onSessionEnd(TerminalBridge bridge, bool lost) {
+    if (!mounted || !identical(bridge, _bridge)) return;
+    _bridge = null;
+    bridge.close?.call();
+    if (_uptime.elapsed > const Duration(seconds: 30)) _drops = 0;
+    if (lost && _drops < 3) {
+      _drops++;
+      setState(() {
+        _ready = false;
+        _reconnecting = true;
+        _retry = 1;
+        _error = '';
+      });
+      _reopenTimer = Timer(_reconnectDelayFor(1), _open);
+    } else {
+      setState(() => _ended = true);
+    }
+  }
+
+  void _reopen() {
+    _reopenTimer?.cancel();
+    _drops = 0;
+    setState(() {
+      _retry = 0;
+      _ready = false;
+      _ended = false;
+      _error = null;
+    });
+    _open();
   }
 
   static Duration _reconnectDelayFor(int attempt) {
@@ -215,6 +284,7 @@ class _TerminalScreenState extends State<TerminalScreen> {
   @override
   void dispose() {
     _repeatTimer?.cancel();
+    _reopenTimer?.cancel();
     _bridge?.close?.call();
     super.dispose();
   }
@@ -222,40 +292,6 @@ class _TerminalScreenState extends State<TerminalScreen> {
   @override
   Widget build(BuildContext context) {
     final c = context.lc;
-    if (_error != null && _ready) {
-      return Scaffold(
-        appBar: AppBar(title: Text(widget.title)),
-        body: Center(
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: LittCard(
-              borderColor: c.danger,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Icon(Icons.error_outline, size: 18, color: c.danger),
-                      const SizedBox(width: 8),
-                      Text(context.l10n.sessionClosed, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
-                    ],
-                  ),
-                  const SizedBox(height: 6),
-                  Text(_error!, style: TextStyle(fontSize: 12, color: c.textDim)),
-                  const SizedBox(height: 10),
-                  SizedBox(
-                    height: 44,
-                    width: double.infinity,
-                    child: OutlinedButton(onPressed: () => Navigator.maybePop(context), child: Text(context.l10n.back)),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      );
-    }
     if (_error != null && !_ready) {
       return Scaffold(
         appBar: AppBar(title: Text(widget.title)),
@@ -267,7 +303,7 @@ class _TerminalScreenState extends State<TerminalScreen> {
               const SizedBox(height: 12),
               Text(
                 _reconnecting
-                    ? '${context.l10n.reconnecting(_retry)}\n$_error'
+                    ? '${context.l10n.reconnecting(_retry)}\n$_error'.trim()
                     : _error!,
                 textAlign: TextAlign.center,
               ),
@@ -275,13 +311,7 @@ class _TerminalScreenState extends State<TerminalScreen> {
               SizedBox(
                 height: 44,
                 child: ElevatedButton(
-                  onPressed: () {
-                    setState(() {
-                      _retry = 0;
-                      _error = null;
-                    });
-                    _open();
-                  },
+                  onPressed: _opening ? null : _reopen,
                   child: Text(context.l10n.tryAgain),
                 ),
               ),
@@ -315,6 +345,21 @@ class _TerminalScreenState extends State<TerminalScreen> {
       body: SafeArea(
         child: Column(
           children: [
+            if (_ended)
+              MaterialBanner(
+                leading: Icon(Icons.error_outline, color: c.danger),
+                content: Text(context.l10n.sessionClosed),
+                actions: [
+                  TextButton(
+                    onPressed: () => Navigator.maybePop(context),
+                    child: Text(context.l10n.back),
+                  ),
+                  TextButton(
+                    onPressed: _reopen,
+                    child: Text(context.l10n.reconnect),
+                  ),
+                ],
+              ),
             Expanded(
               child: Padding(
                 padding: const EdgeInsets.all(8),
