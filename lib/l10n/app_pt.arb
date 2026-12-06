@@ -74,6 +74,7 @@
   "reconnecting": "Reconectando (tentativa {attempt})...",
   "sessionClosed": "Sessão fechada",
   "back": "Voltar",
+  "reconnect": "Reconectar",
   "smallerFont": "A− (fonte menor)",
   "largerFont": "A+ (fonte maior)",
   "chordNewTab": "nova aba",

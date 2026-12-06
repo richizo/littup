@@ -119,6 +119,7 @@
   },
   "sessionClosed": "Session closed",
   "back": "Back",
+  "reconnect": "Reconnect",
   "smallerFont": "A− (smaller font)",
   "largerFont": "A+ (larger font)",
   "chordNewTab": "new tab",

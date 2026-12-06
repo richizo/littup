@@ -53,6 +53,20 @@ class HostConnector {
     }
   }
 
+  /// SSH only, for reconnecting a host the user already connected to.
+  Future<SshConnection> redial({
+    required SshHost host,
+    String? password,
+    String? privateKeyPem,
+  }) =>
+      SshConnection.connect(
+        host: host,
+        password: password,
+        privateKeyPem: privateKeyPem,
+        onHostKeyMismatch: onMismatch,
+        requirePinned: true,
+      );
+
   SavedHost toSavedHost({
     required String id,
     required String name,

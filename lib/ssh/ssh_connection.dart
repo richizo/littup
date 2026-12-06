@@ -146,6 +146,7 @@ class SshConnection {
     String? passphrase,
     HostKeyStore? hostKeyStore,
     Future<bool> Function(String presented, String pinned)? onHostKeyMismatch,
+    bool requirePinned = false,
   }) async {
     final store = hostKeyStore ?? SecureHostKeyStore();
     final socket = await SSHSocket.connect(
@@ -172,6 +173,8 @@ class SshConnection {
           final hostKey = '${host.hostname}:${host.port} ($type)';
           final pinned = await store.get(hostKey);
           if (pinned == null) {
+            // Unattended redials must never trust a key on first use.
+            if (requirePinned) return false;
             await store.put(hostKey, presented);
             return true;
           }
@@ -248,8 +251,14 @@ class SshConnection {
 
   bool get isClosed => _client.isClosed;
 
+  Future<void> ping() => _client.ping();
+
   Future<void> close() async {
-    _client.close();
+    try {
+      await _client.close();
+    } catch (_) {
+      // Closing a dead socket can fail; there is nothing left to release.
+    }
   }
 }
 
