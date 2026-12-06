@@ -73,6 +73,35 @@ class ReleaseTests(unittest.TestCase):
         with self.assertRaisesRegex(release.ReleaseError, "Checked-out commit"):
             release.approved_commit(CONTEXT, "b" * 40)
 
+    @patch.object(release, "command")
+    def test_bundle_must_be_verified_and_signed_by_expected_certificate(self, run):
+        def certificate(hex_digest):
+            pairs = ":".join(
+                hex_digest[i : i + 2] for i in range(0, len(hex_digest), 2)
+            )
+            return f"\t SHA256: {pairs.upper()}\n"
+
+        good, other = "ab" * 32, "cd" * 32
+        bundle = self.root / "app-release.aab"
+
+        run.side_effect = ["jar verified.\n", certificate(good)]
+        release.verify_bundle(bundle, good)
+
+        for verdict, output in (
+            ("jar is unsigned.\n", certificate(good)),
+            (
+                "jar verified.\nThis jar contains unsigned entries.\n",
+                certificate(good),
+            ),
+            ("jar verified.\n", certificate(other)),
+            ("jar verified.\n", certificate(good) + certificate(other)),
+            ("jar verified.\n", ""),
+        ):
+            run.side_effect = [verdict, output]
+            with self.subTest(verdict=verdict, output=output):
+                with self.assertRaisesRegex(release.ReleaseError, "expected certificate"):
+                    release.verify_bundle(bundle, good)
+
     @patch.object(release, "tagged_commit")
     def test_never_reuses_tag_pointing_to_other_commit(self, target):
         target.return_value = "b" * 40
