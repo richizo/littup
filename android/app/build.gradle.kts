@@ -40,9 +40,16 @@ android {
         }
     }
 
+    // F-Droid rejects the encrypted dependency block, and it differs per build.
+    dependenciesInfo {
+        includeInApk = false
+    }
+
     buildTypes {
         release {
-            signingConfig = signingConfigs.getByName("release")
+            // Without the signing properties (F-Droid) the APK is left unsigned.
+            signingConfig =
+                signingConfigs.getByName("release").takeIf { it.storeFile != null }
         }
     }
 }

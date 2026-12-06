@@ -20,6 +20,37 @@ provenance have been verified. An empty failed-upload placeholder can be
 retried. A published release, a tag pointing to another commit, or a completed
 asset with different bytes requires investigation.
 
+## Google Play
+
+Each run also builds `app-release.aab`, signed with the same key, and keeps it
+for 30 days as the `app-release-aab` workflow artifact. Upload it by hand in
+Play Console. When enrolling in Play App Signing, choose to provide your own
+app signing key and use this keystore, so that Play and GitHub installs can
+update each other. Follow the export steps shown by Play Console on your own
+machine; the keystore never belongs in the repository.
+
+A personal developer account created after 13 November 2023 needs a closed test
+with 12 testers opted in for 14 consecutive days before production access.
+
+Providing this key means Google also holds a key that can sign updates for
+GitHub installs, and the same keystore stays the upload key. Declining or
+accepting Play's "upgrade app signing key" later matters: a new key breaks
+updates between Play and GitHub.
+
+The bundle steps run before the draft release is staged, so a bundle failure
+stops the whole release. Before uploading, check the download with
+`gh attestation verify app-release.aab -R richizo/littup`. A published version
+cannot be rebuilt, so keep the file.
+
+## F-Droid
+
+Not submitted yet: the inclusion policy expects some months of public
+development. F-Droid builds without the signing properties, which leaves the
+release APK unsigned.
+
+Store texts live in `fastlane/metadata/android/`. The privacy policy is
+`docs/privacy.html`, published at <https://littup.fyi/privacy.html>.
+
 ## Repository owner setup
 
 1. In **Settings → Environments**, create `android-release`. Under
