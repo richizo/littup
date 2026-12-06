@@ -1,0 +1,15 @@
+LittUP is an Android client for the Herdr sessions running on your own machine. Connect over SSH, directly or through Tailscale, and keep working from your phone.
+
+Features:
+• Saved machines with reachability status
+• Session and workspace picker, with agent state
+• Terminal with keys for tabs, panes and Herdr shortcuts
+• Swipe and pinch gestures
+• Automatic reconnection when the connection drops
+• Notifications for blocked agents while the app is connected and open
+• Host key pinning, and optional credential storage encrypted on the device
+• 12 color themes, in English and Portuguese
+
+You need a machine with an SSH server and Herdr installed. A plain shell is also available.
+
+No accounts, ads or tracking. Open source under the MIT license.

@@ -13,6 +13,7 @@ BUNDLE = f"{APK}.intoto.jsonl"
 APPLICATION_ID = "fyi.littup"
 SIGNER_SHA256 = "e36c76ecb3fcd3a25e2f8c7905c4becb4929e9140c042ba7175acc652d3d68b1"
 OUTPUT = Path("build/app/outputs/flutter-apk")
+AAB = Path("build/app/outputs/bundle/release/app-release.aab")
 
 
 class ReleaseError(Exception):
@@ -211,6 +212,33 @@ def verify_signature(apk, expected=SIGNER_SHA256):
     if identities[0].lower() != expected:
         raise ReleaseError(
             f"Android signing certificate SHA-256 does not match: {identities[0]}."
+        )
+
+
+def verify_bundle(bundle, expected=SIGNER_SHA256):
+    """App bundles use JAR signing, which apksigner cannot check."""
+    try:
+        # jarsigner exits 0 for unsigned archives, so require its verdict too.
+        verdict = command("jarsigner", "-J-Duser.language=en", "-verify", str(bundle))
+        output = command(
+            "keytool", "-J-Duser.language=en", "-printcert", "-jarfile", str(bundle)
+        )
+    except subprocess.CalledProcessError as error:
+        raise ReleaseError(
+            f"Bundle signature verification failed for {bundle.name}."
+        ) from error
+    identities = {
+        match.replace(":", "").lower()
+        for match in re.findall(r"^\s*SHA256: ([0-9A-F:]{95})$", output, re.MULTILINE)
+    }
+    # -strict would also reject the self-signed certificates Android requires.
+    if (
+        "jar verified." not in verdict
+        or "unsigned entries" in verdict
+        or identities != {expected}
+    ):
+        raise ReleaseError(
+            f"{bundle.name} is not signed only by the expected certificate."
         )
 
 
@@ -438,6 +466,9 @@ def main(action):
     work_dir.mkdir(parents=True, exist_ok=True)
     if action == "prepare":
         prepare(tag_name(), sha, work_dir)
+        return
+    if action == "verify-bundle":
+        verify_bundle(AAB)
         return
     state = json.loads((work_dir / "state.json").read_text())
     if state["sha"] != sha:
