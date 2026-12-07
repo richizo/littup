@@ -29,6 +29,10 @@ jobs:
       - name: Install dependencies
         run: flutter pub get
 
+      # Infos stay non-fatal only for the Flutter 3.50 deprecation of
+      # package:flutter/material.dart. Warnings and errors, including the strict
+      # modes in analysis_options.yaml, still fail the job. Drop the flag once
+      # the app moves to package:material_ui.
       - name: Analyze
         run: flutter analyze --no-fatal-infos
 
