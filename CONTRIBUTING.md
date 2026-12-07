@@ -28,5 +28,18 @@ Remove credentials and private host details before sharing logs or screenshots.
    it. Add automated tests for major new functionality. For a bug fix,
    include a regression test when practical.
 
+To measure test coverage, run the tests with coverage and print the table
+that CI also publishes in the job summary:
+
+```sh
+flutter test --coverage
+python3 scripts/coverage_summary.py
+```
+
+`coverage/lcov.info` can be opened with any lcov viewer, for example
+`genhtml coverage/lcov.info -o coverage/html`. Generated localization files are
+left out of the table. Changes to non-UI logic should keep its line coverage
+above 80%.
+
 The input fuzz tests use a fixed random seed for repeatable results. If a case
 fails, the test output includes the seed and input.
