@@ -207,7 +207,7 @@ class _TerminalScreenState extends State<TerminalScreen> {
           _error = widget.describeError?.call(e) ?? '$e';
         });
         if (!retry) return;
-        await Future.delayed(_reconnectDelayFor(_retry));
+        await Future<void>.delayed(_reconnectDelayFor(_retry));
       }
     }
   }
