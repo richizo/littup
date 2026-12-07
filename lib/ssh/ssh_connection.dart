@@ -144,13 +144,15 @@ const littupAlgorithms = SSHAlgorithms(
     SSHKexType.dhGexSha256,
     SSHKexType.dh14Sha256,
   ],
+  // Same order as dartssh2 3.x, so a host keeps presenting the key type that
+  // is already pinned.
   hostkey: [
     SSHHostkeyType.ed25519,
+    SSHHostkeyType.rsaSha512,
+    SSHHostkeyType.rsaSha256,
     SSHHostkeyType.ecdsa521,
     SSHHostkeyType.ecdsa384,
     SSHHostkeyType.ecdsa256,
-    SSHHostkeyType.rsaSha512,
-    SSHHostkeyType.rsaSha256,
   ],
   cipher: [
     SSHCipherType.chacha20poly1305,
