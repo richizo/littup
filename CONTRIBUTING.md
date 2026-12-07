@@ -24,6 +24,11 @@ Remove credentials and private host details before sharing logs or screenshots.
    flutter test
    ```
 
+`--no-fatal-infos` is there only because Flutter 3.50 deprecates
+`package:flutter/material.dart` in favor of `package:material_ui`, which would
+add new dependencies. Warnings and errors fail the check, and the strict modes
+in `analysis_options.yaml` report as warnings or errors. Do not add new infos.
+
 4. Open a pull request against `main`. Describe the change and how you tested
    it. Add automated tests for major new functionality. For a bug fix,
    include a regression test when practical.
