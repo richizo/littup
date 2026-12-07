@@ -4,6 +4,7 @@
   "errorHostKeyChanged": "The SSH host key changed. The connection was stopped. Use “Forget host key” only if you confirmed the change is legitimate.",
   "errorTailscaleSshAuth": "Tailscale SSH denied access. Check the tailnet SSH policy and the server username. If you intended to use a password or private key, connect to an OpenSSH endpoint. Before disabling Tailscale SSH, verify that you can reach the server another way.",
   "errorTailscaleSshTimeout": "Tailscale SSH did not finish authentication in time. If the tailnet uses “check” mode, LittUP does not show the approval link yet: approve with another SSH client on this device and try again.",
+  "errorNoCommonAlgorithms": "The server and LittUP share no secure SSH algorithm. The server probably only offers outdated ones (SHA-1, CBC, ssh-rsa). Update the server's SSH configuration.",
   "errorHostKeyUnverified": "Could not verify the SSH host key.",
   "errorHostKeyReset": "Could not forget the stored host key.",
   "errorHostStorage": "SSH connected, but the machine data could not be saved on this device.",
