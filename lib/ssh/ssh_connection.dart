@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:dartssh2/dartssh2.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 // SSH connection over dartssh2.
@@ -111,6 +112,7 @@ class TailscaleSshAuthTimeout implements Exception {
 
 /// Dropped connections pass through: they say nothing about Tailscale SSH.
 Object classifyConnectError(Object error, String? remoteVersion) {
+  if (_isNegotiationFailure(error)) return SshAlgorithmNegotiationError(error);
   if (!(remoteVersion?.contains('Tailscale') ?? false)) return error;
   return switch (error) {
     SSHAuthFailError() => TailscaleSshAuthError(error),
@@ -127,6 +129,69 @@ class SshExitError implements Exception {
   @override
   String toString() => 'Command exited with code $exitCode';
 }
+
+/// What LittUP offers during key exchange, independent of the library
+/// defaults. Left out on purpose: SHA-1 key exchange and `ssh-rsa` host keys,
+/// CBC ciphers, `hmac-sha1`, `hmac-md5` and truncated MACs.
+const littupAlgorithms = SSHAlgorithms(
+  kex: [
+    SSHKexType.mlkem768x25519,
+    SSHKexType.x25519Rfc,
+    SSHKexType.x25519,
+    SSHKexType.nistp521,
+    SSHKexType.nistp384,
+    SSHKexType.nistp256,
+    SSHKexType.dhGexSha256,
+    SSHKexType.dh14Sha256,
+  ],
+  hostkey: [
+    SSHHostkeyType.ed25519,
+    SSHHostkeyType.ecdsa521,
+    SSHHostkeyType.ecdsa384,
+    SSHHostkeyType.ecdsa256,
+    SSHHostkeyType.rsaSha512,
+    SSHHostkeyType.rsaSha256,
+  ],
+  cipher: [
+    SSHCipherType.chacha20poly1305,
+    SSHCipherType.aes256gcm,
+    SSHCipherType.aes128gcm,
+    SSHCipherType.aes256ctr,
+    SSHCipherType.aes192ctr,
+    SSHCipherType.aes128ctr,
+  ],
+  mac: [
+    SSHMacType.hmacSha256Etm,
+    SSHMacType.hmacSha512Etm,
+    SSHMacType.hmacSha256,
+    SSHMacType.hmacSha512,
+  ],
+);
+
+/// The server and LittUP share no key exchange, host key, cipher or MAC
+/// algorithm, typically because the server only offers legacy ones.
+class SshAlgorithmNegotiationError implements Exception {
+  final Object cause;
+  const SshAlgorithmNegotiationError(this.cause);
+  @override
+  String toString() => 'No common SSH algorithms: $cause';
+}
+
+// RFC 4253 section 11.1: SSH_DISCONNECT_KEY_EXCHANGE_FAILED.
+const _keyExchangeFailed = 3;
+
+// The transport reports why it closed through SSHAuthAbortError.reason.
+bool _isNegotiationFailure(Object error) => switch (error) {
+      SSHAuthAbortError(:final reason?) => _isNegotiationFailure(reason),
+      SSHInternalError(:final error) => _isNegotiationFailure(error),
+      SSHDisconnectError(:final reasonCode) => reasonCode == _keyExchangeFailed,
+      // dartssh2 reports its own side of a failed match as a plain StateError.
+      StateError(:final message) => message.startsWith('No matching '),
+      _ => false,
+    };
+
+Future<SSHSocket> _openSocket(String host, int port) =>
+    SSHSocket.connect(host, port, timeout: const Duration(seconds: 15));
 
 class SshConnection {
   final SshHost host;
@@ -147,13 +212,11 @@ class SshConnection {
     HostKeyStore? hostKeyStore,
     Future<bool> Function(String presented, String pinned)? onHostKeyMismatch,
     bool requirePinned = false,
+    @visibleForTesting
+    Future<SSHSocket> Function(String host, int port) openSocket = _openSocket,
   }) async {
     final store = hostKeyStore ?? SecureHostKeyStore();
-    final socket = await SSHSocket.connect(
-      host.hostname,
-      host.port,
-      timeout: const Duration(seconds: 15),
-    );
+    final socket = await openSocket(host.hostname, host.port);
     SSHClient? client;
     HostKeyMismatchError? mismatch;
     try {
@@ -166,6 +229,7 @@ class SshConnection {
       client = SSHClient(
         socket,
         username: host.username,
+        algorithms: littupAlgorithms,
         identities: identities.isNotEmpty ? identities : null,
         onPasswordRequest: password == null ? null : () async => password,
         onVerifyHostKey: (String type, Uint8List fingerprint) async {

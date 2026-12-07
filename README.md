@@ -52,6 +52,15 @@ the palette icon; persisted in the Android Keystore.
 - Reconnect with backoff (max 3 tries), host-key pinning with
   "forget pin" on mismatch.
 
+## SSH algorithms
+
+LittUP offers only modern algorithms: post-quantum hybrid, Curve25519 and
+NIST ECDH key exchange, Ed25519, ECDSA and RSA-SHA2 host keys, ChaCha20-Poly1305,
+AES-GCM and AES-CTR ciphers, and SHA-2 MACs. SHA-1 key exchange, `ssh-rsa` host
+keys, CBC ciphers, `hmac-sha1` and `hmac-md5` are never offered. A server that
+supports only those (old routers, NAS boxes, SSH servers from before 2015)
+cannot connect, and the app says so; update the server's SSH configuration.
+
 ## Quick start (needs Flutter SDK)
 
 ```sh

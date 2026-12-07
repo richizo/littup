@@ -183,6 +183,7 @@ String _connectionErrorMessage(Object error, AppLocalizations l10n) =>
       HostKeyMismatchError() => l10n.errorHostKeyChanged,
       TailscaleSshAuthError() => l10n.errorTailscaleSshAuth,
       TailscaleSshAuthTimeout() => l10n.errorTailscaleSshTimeout,
+      SshAlgorithmNegotiationError() => l10n.errorNoCommonAlgorithms,
       SSHHostkeyError() => l10n.errorHostKeyUnverified,
       _HostKeyResetException() => l10n.errorHostKeyReset,
       _HostStorageException() => l10n.errorHostStorage,
