@@ -12,6 +12,7 @@ bool isFatalConnectError(Object error) =>
     error is SSHHostkeyError ||
     // Servers that ban repeated logins drop the connection during auth.
     error is SSHAuthAbortError ||
+    error is SshAlgorithmNegotiationError ||
     error is TailscaleSshAuthError ||
     error is TailscaleSshAuthTimeout;
 
