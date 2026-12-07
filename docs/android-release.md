@@ -20,6 +20,20 @@ provenance have been verified. An empty failed-upload placeholder can be
 retried. A published release, a tag pointing to another commit, or a completed
 asset with different bytes requires investigation.
 
+## Release notes
+
+The draft starts from GitHub's generated notes, grouped by the pull request
+labels `enhancement` (Features), `bug` (Fixes), `security` (Security) and
+`documentation` (Documentation), as configured in `.github/release.yml`. Label
+pull requests before the release, and label each `Version x.y.z` pull request
+`skip-changelog`: the configuration can exclude labels and authors but not
+titles.
+
+Before publishing, edit the draft so that it lists the changes a user can see.
+Pull requests by Dependabot are left out of the generated notes, so mention a
+dependency update that fixes a vulnerability by hand. When a release fixes a
+vulnerability that has a CVE, name the CVE identifier in the Security section.
+
 ## Google Play
 
 Each run also builds `app-release.aab`, signed with the same key, and keeps it
