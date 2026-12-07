@@ -147,6 +147,9 @@ void main() {
   test('an exception names its kind without extra detail', () {
     expect(HerdrException(HerdrError.notFound, cause: 'StateError').toString(),
         'HerdrException(notFound)');
+  });
+
+  test('the attach command is built from a listed session', () {
     expect(
       HerdrClient(_Connection({})).attachCommand(
         'work',

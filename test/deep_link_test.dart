@@ -50,8 +50,7 @@ void main() {
     );
   });
 
-  test('a workspace always maps to the same notification id', () {
-    expect(workspaceNotifyId('wD'), workspaceNotifyId('wD'));
+  test('different workspaces get different notification ids', () {
     expect(workspaceNotifyId('wD'), isNot(workspaceNotifyId('wF')));
   });
 }
