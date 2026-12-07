@@ -137,10 +137,16 @@ void main() {
     final socket = _Socket();
     final failure = _connectError(socket);
     socket.serve(utf8.encode('SSH-2.0-OpenSSH_9.6\r\n'));
-    await Future<void>.delayed(const Duration(milliseconds: 200));
+    final last = littupAlgorithms.mac.last.name;
+    final deadline = DateTime.now().add(const Duration(seconds: 10));
+    while (!latin1.decode(socket.sent.toBytes()).contains(last)) {
+      expect(DateTime.now().isBefore(deadline), isTrue,
+          reason: 'the client never sent its key exchange proposal');
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+    }
     final wire = latin1.decode(socket.sent.toBytes());
     await socket.close();
-    await failure.timeout(const Duration(seconds: 5), onTimeout: () => '');
+    await failure.timeout(const Duration(seconds: 5));
 
     for (final name in [
       ...littupAlgorithms.kex,
