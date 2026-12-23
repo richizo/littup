@@ -32,7 +32,7 @@ workflows:
         - source_branch: '*'
   build-apk:
     description: |
-      Builds debug APK (fyi.littup) and deploys it.
+      Builds the APK to check that it compiles. The artifact is not published.
     steps:
       - git-clone@8: {}
       - flutter-installer@1:
@@ -43,32 +43,6 @@ workflows:
           inputs:
             - project_location: $BITRISE_FLUTTER_PROJECT_LOCATION
             - platform: android
-      - deploy-to-bitrise-io@2: {}
     triggers:
       push:
         - branch: main
-  release:
-    description: |
-      Create GitHub Release with the built APK on version tags (v*).
-      Requires GITHUB_RELEASE_TOKEN secret in Bitrise.
-    steps:
-      - git-clone@8: {}
-      - flutter-installer@1:
-          inputs:
-            - version: 3.50.1
-      - restore-dart-cache@3: {}
-      - flutter-build@1:
-          inputs:
-            - project_location: $BITRISE_FLUTTER_PROJECT_LOCATION
-            - platform: android
-      - github-release@0.9.3:
-          inputs:
-            - api_token: $GITHUB_RELEASE_TOKEN
-            - username: richizo
-            - tag: $BITRISE_GIT_TAG
-            - name: littup $BITRISE_GIT_TAG
-            - body: Custom Littup - SSH client for Herdr sessions.
-            - generate_release_notes: "yes"
-    triggers:
-      tag:
-        - glob: 'v*'

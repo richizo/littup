@@ -5,6 +5,7 @@
 [![CodeQL](https://github.com/richizo/littup/actions/workflows/codeql.yml/badge.svg?event=push)](https://github.com/richizo/littup/actions/workflows/codeql.yml)
 [![OSV-Scanner](https://github.com/richizo/littup/actions/workflows/osv-scanner.yml/badge.svg?branch=main)](https://github.com/richizo/littup/actions/workflows/osv-scanner.yml)
 [![zizmor](https://github.com/richizo/littup/actions/workflows/zizmor.yml/badge.svg?branch=main)](https://github.com/richizo/littup/actions/workflows/zizmor.yml)
+[![Bitrise](https://app.bitrise.io/app/8b76840e-28a7-4831-8f4b-2b2a77602640/status.svg?token=lQ5m5PCM_VYF5QjcA79eRw&branch=main)](https://app.bitrise.io/app/8b76840e-28a7-4831-8f4b-2b2a77602640)
 
 <div align="center">
 
