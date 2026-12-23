@@ -237,39 +237,40 @@ Future<HostKeyVerdict> judgeHostKey({
             ),
           );
   }
-  final other = await _pinUnderOtherType(store, hostPort, type);
-  if (other == null) {
+  final others = await _pinsUnderOtherTypes(store, hostPort, type);
+  if (others.isEmpty) {
     // Unattended redials must never trust a key on first use.
     if (requirePinned) return const HostKeyVerdict.unpinned();
     await store.put(hostKey, presented);
     return const HostKeyVerdict.trusted();
   }
-  if (other.fingerprint == presented) {
+  if (others.any((pin) => pin.fingerprint == presented)) {
     // The same key under another name, such as rsa-sha2-256 and -512.
     await store.put(hostKey, presented);
     return const HostKeyVerdict.trusted();
   }
   return HostKeyVerdict.mismatch(
     HostKeyMismatchError(
-      hostKey: other.hostKey,
+      hostKey: others.first.hostKey,
       presented: presented,
-      pinned: other.fingerprint,
+      pinned: others.first.fingerprint,
     ),
   );
 }
 
-Future<({String hostKey, String fingerprint})?> _pinUnderOtherType(
+Future<List<({String hostKey, String fingerprint})>> _pinsUnderOtherTypes(
   HostKeyStore store,
   String hostPort,
   String type,
 ) async {
+  final pins = <({String hostKey, String fingerprint})>[];
   for (final other in hostKeyTypeNames) {
     if (other == type) continue;
     final hostKey = '$hostPort ($other)';
     final fingerprint = await store.get(hostKey);
-    if (fingerprint != null) return (hostKey: hostKey, fingerprint: fingerprint);
+    if (fingerprint != null) pins.add((hostKey: hostKey, fingerprint: fingerprint));
   }
-  return null;
+  return pins;
 }
 
 Future<SSHSocket> _openSocket(String host, int port) =>

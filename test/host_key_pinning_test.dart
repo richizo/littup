@@ -89,6 +89,30 @@ void main() {
     expect(await store.get('$_hostPort (rsa-sha2-256)'), 'SHA256:rsa');
   });
 
+  test('a key already pinned under any other type is trusted', () async {
+    final store = InMemoryHostKeyStore();
+    await store.put('$_hostPort (ssh-ed25519)', 'SHA256:a');
+    await store.put('$_hostPort (rsa-sha2-256)', 'SHA256:rsa');
+
+    final verdict = await _judge(store, 'rsa-sha2-512', 'SHA256:rsa');
+
+    expect(verdict.trusted, isTrue);
+  });
+
+  test('a pin from before the RSA signature names carries over', () async {
+    final store = InMemoryHostKeyStore();
+    await store.put('$_hostPort (ssh-rsa)', 'SHA256:rsa');
+
+    final verdict = await _judge(
+      store,
+      'rsa-sha2-512',
+      'SHA256:rsa',
+      requirePinned: true,
+    );
+
+    expect(verdict.trusted, isTrue);
+  });
+
   test('another server on the same host name is not affected', () async {
     final store = InMemoryHostKeyStore();
     await store.put('$_hostPort (ssh-ed25519)', 'SHA256:a');
@@ -135,8 +159,11 @@ void main() {
       containsAll([
         'ssh-ed25519',
         'ecdsa-sha2-nistp256',
+        'ecdsa-sha2-nistp384',
+        'ecdsa-sha2-nistp521',
         'rsa-sha2-256',
         'rsa-sha2-512',
+        'ssh-rsa',
       ]),
     );
   });
