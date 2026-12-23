@@ -18,6 +18,14 @@ workflows:
           inputs:
             - version: 3.50.1
       - restore-dart-cache@3.0.2: {}
+      - script@1.2.1:
+          title: Flutter pub get
+          inputs:
+            - content: |-
+                #!/usr/bin/env bash
+                set -euo pipefail
+                # also generates lib/l10n/app_localizations*.dart, which is not committed
+                flutter pub get
       - flutter-analyze@0.3.2:
           inputs:
             - project_location: .
