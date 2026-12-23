@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:dartssh2/dartssh2.dart' show SSHAuthFailError;
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:littup/l10n/l10n.dart';
@@ -31,7 +31,7 @@ class _Conn implements SshConnection {
 }
 
 Widget _app(Widget home) => MaterialApp(
-      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      localizationsDelegates: littupLocalizationsDelegates,
       supportedLocales: AppLocalizations.supportedLocales,
       theme: littupThemes.first.toThemeData(),
       home: home,

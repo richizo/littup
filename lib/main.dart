@@ -3,7 +3,7 @@ import 'dart:convert';
 import 'dart:io' show SocketException;
 
 import 'package:dartssh2/dartssh2.dart' show SSHAuthAbortError, SSHAuthFailError, SSHHostkeyError, SSHKeyDecodeError;
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter/services.dart';
 
@@ -101,7 +101,7 @@ class LittupApp extends StatelessWidget {
         ),
         child: MaterialApp(
           title: 'littup',
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          localizationsDelegates: littupLocalizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
           theme: theme.toThemeData(),
           home: ConnectScreen(
