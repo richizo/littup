@@ -1004,7 +1004,11 @@ class _MachineFormState extends State<_MachineForm> {
     if (confirmed != true || !mounted) return;
     setState(() => _busy = true);
     try {
-      await SecureHostKeyStore().remove(mismatch.hostKey);
+      final hostPort = mismatch.hostPort.split(':');
+      await SecureHostRepository().removeHostKeyPins(
+        hostPort.sublist(0, hostPort.length - 1).join(':'),
+        int.parse(hostPort.last),
+      );
       if (mounted) setState(() => _error = null);
     } catch (_) {
       if (mounted) setState(() => _error = const _HostKeyResetException());
