@@ -1,48 +1,35 @@
-app:
-    envs:
-      - BITRISE_FLUTTER_PROJECT_LOCATION: .
-        opts:
-          is_expand: false
-default_step_lib_source: https://github.com/bitrise-io/bitrise-steplib.git
 format_version: "26"
+default_step_lib_source: https://github.com/bitrise-io/bitrise-steplib.git
+project_type: flutter
 meta:
   bitrise.io:
-    machine_type_id: g2.mac.large
-    stack: osx-xcode-27.2.x
-project_type: flutter
+    stack: ubuntu-noble-24.04-bitrise-2025-android
+
+# Second build, independent of GitHub Actions: never give it signing keys or tokens.
 workflows:
-  analyze-test:
-    description: |
-      Runs flutter analyze and flutter test.
+  verify:
+    description: Analyzes, tests and builds the APK without the project key. Nothing is published.
     steps:
-      - git-clone@8: {}
-      - flutter-installer@1:
+      - git-clone@8.5.4: {}
+      - set-java-version@1.3.0:
+          inputs:
+            - set_java_version: "17"
+      - flutter-installer@1.1.1:
           inputs:
             - version: 3.50.1
-      - restore-dart-cache@3: {}
-      - flutter-analyze@0:
+      - restore-dart-cache@3.0.2: {}
+      - flutter-analyze@0.3.2:
           inputs:
-            - project_location: $BITRISE_FLUTTER_PROJECT_LOCATION
-      - flutter-test@1:
+            - project_location: .
+            - fail_severity: warning
+      - flutter-test@1.1.0:
           inputs:
-            - project_location: $BITRISE_FLUTTER_PROJECT_LOCATION
-      - save-dart-cache@1: {}
-    triggers:
-      pull_request:
-        - source_branch: '*'
-  build-apk:
-    description: |
-      Builds the APK to check that it compiles. The artifact is not published.
-    steps:
-      - git-clone@8: {}
-      - flutter-installer@1:
+            - project_location: .
+      - flutter-build@1.0.0:
           inputs:
-            - version: 3.50.1
-      - restore-dart-cache@3: {}
-      - flutter-build@1:
-          inputs:
-            - project_location: $BITRISE_FLUTTER_PROJECT_LOCATION
+            - project_location: .
             - platform: android
+      - save-dart-cache@1.1.1: {}
     triggers:
       push:
         - branch: main
