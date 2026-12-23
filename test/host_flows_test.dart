@@ -427,8 +427,10 @@ void main() {
   ) async {
     const endpoint = '127.0.0.1:22 (ssh-ed25519)';
     const otherEndpoint = '127.0.0.2:22 (ssh-ed25519)';
+    const otherType = '127.0.0.1:22 (ecdsa-sha2-nistp256)';
     FlutterSecureStorage.setMockInitialValues({
       'known_host:$endpoint': 'SHA256:old',
+      'known_host:$otherType': 'SHA256:old-ecdsa',
       'known_host:$otherEndpoint': 'SHA256:other',
     });
     final store = SecureHostKeyStore();
@@ -455,10 +457,12 @@ void main() {
     expect(find.textContaining('SHA256:new'), findsOneWidget);
     await tapVisible(tester, find.text('Cancel'));
     expect(await store.get(endpoint), 'SHA256:old');
+    expect(await store.get(otherType), 'SHA256:old-ecdsa');
 
     await tapVisible(tester, find.text('Forget host key'));
     await tapVisible(tester, find.text('Forget key'));
     expect(await store.get(endpoint), isNull);
+    expect(await store.get(otherType), isNull);
     expect(await store.get(otherEndpoint), 'SHA256:other');
     expect(connector.credentials, hasLength(1));
   });

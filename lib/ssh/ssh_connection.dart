@@ -78,6 +78,13 @@ class InMemoryHostKeyStore implements HostKeyStore {
 String fingerprintOf(String type, Uint8List fingerprint) =>
     utf8.decode(fingerprint);
 
+/// Every name a host key pin can be stored under. `ssh-rsa` is only there for
+/// pins written when older versions still negotiated it.
+final hostKeyTypeNames = [
+  for (final type in littupAlgorithms.hostkey) type.name,
+  'ssh-rsa',
+];
+
 class HostKeyMismatchError implements Exception {
   final String hostKey;
   final String presented;
@@ -87,6 +94,10 @@ class HostKeyMismatchError implements Exception {
     required this.presented,
     required this.pinned,
   });
+
+  /// `host:port` of the pinned server, without the key type.
+  String get hostPort => hostKey.substring(0, hostKey.lastIndexOf(' ('));
+
   @override
   String toString() =>
     'Host key mismatch for $hostKey (pinned $pinned, presented $presented)';
@@ -192,6 +203,76 @@ bool _isNegotiationFailure(Object error) => switch (error) {
       _ => false,
     };
 
+class HostKeyVerdict {
+  final bool trusted;
+  final HostKeyMismatchError? mismatch;
+  const HostKeyVerdict.trusted() : trusted = true, mismatch = null;
+  const HostKeyVerdict.unpinned() : trusted = false, mismatch = null;
+  const HostKeyVerdict.mismatch(HostKeyMismatchError this.mismatch)
+    : trusted = false;
+}
+
+/// Decides whether a server's host key is accepted, pinning it on first use.
+/// A server with a pin under any key type is never trusted for a new type
+/// unless it is the same key: otherwise an attacker could offer only a type
+/// that is not pinned yet.
+@visibleForTesting
+Future<HostKeyVerdict> judgeHostKey({
+  required HostKeyStore store,
+  required String hostPort,
+  required String type,
+  required String presented,
+  required bool requirePinned,
+}) async {
+  final hostKey = '$hostPort ($type)';
+  final pinned = await store.get(hostKey);
+  if (pinned != null) {
+    return pinned == presented
+        ? const HostKeyVerdict.trusted()
+        : HostKeyVerdict.mismatch(
+            HostKeyMismatchError(
+              hostKey: hostKey,
+              presented: presented,
+              pinned: pinned,
+            ),
+          );
+  }
+  final others = await _pinsUnderOtherTypes(store, hostPort, type);
+  if (others.isEmpty) {
+    // Unattended redials must never trust a key on first use.
+    if (requirePinned) return const HostKeyVerdict.unpinned();
+    await store.put(hostKey, presented);
+    return const HostKeyVerdict.trusted();
+  }
+  if (others.any((pin) => pin.fingerprint == presented)) {
+    // The same key under another name, such as rsa-sha2-256 and -512.
+    await store.put(hostKey, presented);
+    return const HostKeyVerdict.trusted();
+  }
+  return HostKeyVerdict.mismatch(
+    HostKeyMismatchError(
+      hostKey: others.first.hostKey,
+      presented: presented,
+      pinned: others.first.fingerprint,
+    ),
+  );
+}
+
+Future<List<({String hostKey, String fingerprint})>> _pinsUnderOtherTypes(
+  HostKeyStore store,
+  String hostPort,
+  String type,
+) async {
+  final pins = <({String hostKey, String fingerprint})>[];
+  for (final other in hostKeyTypeNames) {
+    if (other == type) continue;
+    final hostKey = '$hostPort ($other)';
+    final fingerprint = await store.get(hostKey);
+    if (fingerprint != null) pins.add((hostKey: hostKey, fingerprint: fingerprint));
+  }
+  return pins;
+}
+
 Future<SSHSocket> _openSocket(String host, int port) =>
     SSHSocket.connect(host, port, timeout: const Duration(seconds: 15));
 
@@ -236,24 +317,20 @@ class SshConnection {
         onPasswordRequest: password == null ? null : () async => password,
         onVerifyHostKey: (String type, Uint8List fingerprint) async {
           final presented = fingerprintOf(type, fingerprint);
-          final hostKey = '${host.hostname}:${host.port} ($type)';
-          final pinned = await store.get(hostKey);
-          if (pinned == null) {
-            // Unattended redials must never trust a key on first use.
-            if (requirePinned) return false;
-            await store.put(hostKey, presented);
-            return true;
-          }
-          if (pinned == presented) return true;
-          mismatch = HostKeyMismatchError(
-            hostKey: hostKey,
+          final verdict = await judgeHostKey(
+            store: store,
+            hostPort: '${host.hostname}:${host.port}',
+            type: type,
             presented: presented,
-            pinned: pinned,
+            requirePinned: requirePinned,
           );
-          if (onHostKeyMismatch != null) {
-            await onHostKeyMismatch(presented, pinned);
+          if (verdict.mismatch case final found?) {
+            mismatch = found;
+            if (onHostKeyMismatch != null) {
+              await onHostKeyMismatch(found.presented, found.pinned);
+            }
           }
-          return false;
+          return verdict.trusted;
         },
         handshakeTimeout: const Duration(seconds: 15),
         authTimeout: const Duration(seconds: 30),

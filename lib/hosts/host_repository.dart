@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import 'package:littup/hosts/saved_host.dart';
+import 'package:littup/ssh/ssh_connection.dart';
 
 abstract class HostRepository {
   Future<List<SavedHost>> list();
@@ -96,13 +97,7 @@ class SecureHostRepository implements HostRepository {
   /// Removes pinned host keys for a host (all known key types).
   Future<void> removeHostKeyPins(String hostname, int port) async {
     final base = '$hostname:$port';
-    for (final t in [
-      'ssh-rsa',
-      'ssh-ed25519',
-      'ecdsa-sha2-nistp256',
-      'ecdsa-sha2-nistp384',
-      'ecdsa-sha2-nistp521',
-    ]) {
+    for (final t in hostKeyTypeNames) {
       await _storage.delete(key: 'known_host:$base ($t)');
     }
   }
