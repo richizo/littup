@@ -65,15 +65,36 @@ lib/
   ui/session_picker.dart     — Herdr/Shell tabs, running sessions
   ui/terminal_screen.dart    — terminal + shortcut panel + gestures
   ui/settings.dart           — prefix, tab selector visibility, gestures
+  ui/settings_sheet.dart     — update switch and manual check
+  ui/update_dialog.dart      — update offer, download, install prompts
+  update/                    — release check (GitHub API, host allowlist),
+                               SHA-256 download, changelog cleanup, state
+                               machine; ApkInstaller channel to the Kotlin
+                               PackageInstaller (verifies signature/versionCode)
 ```
 
 ## Security & privacy (ISO/IEC 27001 alignment)
 
-- A.8.5 secure auth: SSH key auth, host-key verification.
+- A.8.5 secure auth: SSH key auth, host-key verification. Self-update: the
+  APK must carry the installed app's package, a higher `versionCode`, the
+  expected `versionName` and a signing certificate in the lineage of the
+  installed one (checked in Kotlin, and again by Android).
 - A.8.12 data-leak prevention: no key/password logging, no secrets in logs.
+  The update check sends no identifier; GitHub sees the IP address and the
+  `littup` User-Agent, which the privacy policy states.
 - A.8.15/A.8.16 logging: connection metadata only (host, time, result).
-- A.8.24 crypto: SSH over TLS-free transport, no custom crypto.
-- A.8.32 change control: this doc + commit trail.
+  Updates log only stage, error code, version and time (never URLs); the
+  settings show when the last check completed.
+- A.8.24 crypto: SSH over TLS-free transport, no custom crypto. Update
+  traffic uses TLS with default validation, a host allowlist per phase and
+  the SHA-256 that GitHub publishes for the asset.
+- A.8.32 change control: this doc + commit trail. A release is staged as a
+  draft, reviewed and then published; tag and assets are immutable once
+  published.
+- Accepted update risks: the digest comes from the same origin as the APK, so
+  it proves integrity, not authenticity (the signature does); a compromised
+  GitHub account could hide a newer version or show a false changelog (plain
+  text, no links); a compromised signing key is outside the app's reach.
 - Secrets never in repo, never in chat transcript.
 
 ## MVP scope (this project)

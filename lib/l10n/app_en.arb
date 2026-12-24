@@ -135,5 +135,87 @@
         "type": "String"
       }
     }
+  },
+  "settings": "Settings",
+  "close": "Close",
+  "updateAutoCheck": "Check for updates automatically",
+  "updateAutoCheckHint": "One completed check per day; failed attempts may be retried.",
+  "updateCheckNow": "Check for updates now",
+  "updateChecking": "Checking…",
+  "updateUpToDate": "You have the latest version.",
+  "updateAvailable": "Version {version} is available",
+  "@updateAvailable": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "updateQuestion": "Update to {version}?",
+  "@updateQuestion": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "updateInstalledVersion": "Installed version: {version}",
+  "@updateInstalledVersion": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "updatePublishedOn": "Published on {date}",
+  "@updatePublishedOn": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "updateChangelog": "What's new",
+  "updateNoChangelog": "This release has no notes.",
+  "updateViewOnGitHub": "View on GitHub",
+  "yes": "Yes",
+  "no": "No",
+  "updateOpenStore": "Open store",
+  "updateStoreHint": "Installed from a store. This version may take a while to arrive there.",
+  "updateOpenPage": "Open release page",
+  "updatePermission": "To update, allow LittUP to install apps in the Android settings.",
+  "updateOpenSettings": "Open settings",
+  "updateDownloading": "{received} of {total} MB",
+  "@updateDownloading": {
+    "placeholders": {
+      "received": {
+        "type": "String"
+      },
+      "total": {
+        "type": "String"
+      }
+    }
+  },
+  "updateVerifying": "Verifying the download…",
+  "updateInstalling": "Confirm the update in the Android prompt. LittUP closes to finish it.",
+  "updateErrorOffline": "Could not reach GitHub. Check the network and try again.",
+  "updateErrorRateLimited": "GitHub is limiting requests from this network. Try again later.",
+  "updateErrorResponse": "Could not check for updates.",
+  "updateErrorDownload": "The download was interrupted.",
+  "updateErrorIntegrity": "The downloaded file does not match the published one and was deleted.",
+  "updateErrorUntrusted": "The downloaded app was not signed by the same developer or is not the expected version. It was not installed.",
+  "updateErrorBlocked": "Android blocked the installation.",
+  "updateErrorIncompatible": "This version does not support this device.",
+  "updateErrorStorage": "Not enough free space to update.",
+  "updateErrorUnknown": "Could not install the update.",
+  "updatePreparing": "Preparing the update…",
+  "updateAutoCheckSaveFailed": "Could not save this setting.",
+  "updateLastChecked": "Last checked: {date}",
+  "@updateLastChecked": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
   }
 }

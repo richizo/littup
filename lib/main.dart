@@ -5,7 +5,9 @@ import 'dart:io' show SocketException;
 import 'package:dartssh2/dartssh2.dart' show SSHAuthAbortError, SSHAuthFailError, SSHHostkeyError, SSHKeyDecodeError;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:flutter/foundation.dart' show kReleaseMode;
 import 'package:flutter/services.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 
 import 'package:littup/herdr/herdr_service.dart';
 import 'package:littup/hooks/deep_link.dart';
@@ -19,14 +21,21 @@ import 'package:littup/ssh/reconnecting_connection.dart';
 import 'package:littup/ssh/ssh_connection.dart';
 import 'package:littup/theme/littup_themes.dart';
 import 'package:littup/ui/session_picker.dart';
+import 'package:littup/ui/settings_sheet.dart';
 import 'package:littup/ui/terminal_screen.dart';
+import 'package:littup/ui/update_dialog.dart';
 import 'package:littup/ui/widgets/cockpit.dart';
 import 'package:littup/ui/widgets/version_link.dart';
+import 'package:littup/update/apk_installer.dart';
+import 'package:littup/update/release_client.dart';
+import 'package:littup/update/update_controller.dart';
+import 'package:littup/update/update_prefs.dart';
 import 'package:xterm/xterm.dart' show Terminal;
 
 final themeNotifier = ValueNotifier<LittupTheme>(littupThemes.first);
 final workspacesNotifier = ValueNotifier<List<HerdrWorkspaceInfo>>([]);
 FlutterLocalNotificationsPlugin? globalNotifications;
+final routeObserver = RouteObserver<ModalRoute<void>>();
 
 Future<void> loadPersistedTheme() async {
   try {
@@ -76,11 +85,13 @@ class LittupApp extends StatelessWidget {
   final dynamic notifications;
   final HostRepository? repository;
   final HostConnector? connector;
+  final UpdateController? updates;
   const LittupApp({
     super.key,
     this.notifications,
     this.repository,
     this.connector,
+    this.updates,
   });
 
   @override
@@ -104,9 +115,11 @@ class LittupApp extends StatelessWidget {
           localizationsDelegates: littupLocalizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
           theme: theme.toThemeData(),
+          navigatorObservers: [routeObserver],
           home: ConnectScreen(
             repository: repository,
             connector: connector,
+            updates: updates,
           ),
         ),
       ),
@@ -117,7 +130,13 @@ class LittupApp extends StatelessWidget {
 class ConnectScreen extends StatefulWidget {
   final HostRepository? repository;
   final HostConnector? connector;
-  const ConnectScreen({super.key, this.repository, this.connector});
+  final UpdateController? updates;
+  const ConnectScreen({
+    super.key,
+    this.repository,
+    this.connector,
+    this.updates,
+  });
 
   @override
   State<ConnectScreen> createState() => _ConnectScreenState();
@@ -198,7 +217,8 @@ String _connectionErrorMessage(Object error, AppLocalizations l10n) =>
       _ => l10n.errorUnknown,
     };
 
-class _ConnectScreenState extends State<ConnectScreen> with WidgetsBindingObserver {
+class _ConnectScreenState extends State<ConnectScreen>
+    with WidgetsBindingObserver, RouteAware {
   bool _busy = false;
   bool _openingHost = false;
   bool _focusingWorkspace = false;
@@ -210,22 +230,67 @@ class _ConnectScreenState extends State<ConnectScreen> with WidgetsBindingObserv
   HookService? _activeHook;
   ReconnectingConnection? _activeConnection;
   Timer? _heartbeat;
+  late final UpdateController _updates;
+  String? _offeredTag;
+
+  // Only release builds check on their own, so tests and `flutter run` never
+  // spend the GitHub API quota.
+  static UpdateController _createUpdates() => UpdateController(
+    client: ReleaseClient(),
+    prefs: const SecureUpdatePrefs(),
+    installer: MethodChannelApkInstaller(),
+    packageInfo: PackageInfo.fromPlatform,
+    autoCheckEnabled: kReleaseMode,
+    open: openExternal,
+  );
 
   @override
   void initState() {
     super.initState();
+    _updates = widget.updates ?? _createUpdates();
+    _updates.addListener(_onUpdateChanged);
+    unawaited(_updates.clearStale());
+    unawaited(_updates.autoCheck());
     WidgetsBinding.instance.addObserver(this);
     _refreshHosts();
     _startProbeTimer();
   }
 
+  // The dialog never opens over a terminal, a form or a connection attempt;
+  // the offer then waits in the settings sheet.
+  void _onUpdateChanged() {
+    final s = _updates.state;
+    if (s is! Available || !s.automatic || _offeredTag == s.release.tag) return;
+    if (!mounted || _busy || ModalRoute.of(context)?.isCurrent != true) return;
+    _offeredTag = s.release.tag;
+    unawaited(showUpdateDialog(context, _updates));
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final route = ModalRoute.of(context);
+    if (route != null) routeObserver.subscribe(this, route);
+  }
+
+  // Back on the home screen after a terminal or form: show an offer that
+  // arrived meanwhile.
+  @override
+  void didPopNext() {
+    // The navigator is locked while the route pops.
+    WidgetsBinding.instance.addPostFrameCallback((_) => _onUpdateChanged());
+  }
+
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.paused) {
+      _updates.onPaused();
       _probeTimer?.cancel();
       _heartbeat?.cancel();
       _activeHook?.stop();
     } else if (state == AppLifecycleState.resumed) {
+      unawaited(_updates.onResumed());
+      _onUpdateChanged();
       _refreshHosts();
       _startProbeTimer();
       unawaited(_activeConnection?.checkAlive() ?? Future<void>.value());
@@ -265,6 +330,9 @@ class _ConnectScreenState extends State<ConnectScreen> with WidgetsBindingObserv
     _probeTimer?.cancel();
     _heartbeat?.cancel();
     WidgetsBinding.instance.removeObserver(this);
+    routeObserver.unsubscribe(this);
+    _updates.removeListener(_onUpdateChanged);
+    if (widget.updates == null) _updates.dispose();
     _probes.dispose();
     _hostsNotifier.dispose();
     super.dispose();
@@ -656,6 +724,11 @@ class _ConnectScreenState extends State<ConnectScreen> with WidgetsBindingObserv
             icon: const Icon(Icons.palette),
             tooltip: context.l10n.theme,
             onPressed: _pickTheme,
+          ),
+          IconButton(
+            icon: const Icon(Icons.settings),
+            tooltip: context.l10n.settings,
+            onPressed: () => showSettingsSheet(context, _updates),
           ),
         ],
       ),

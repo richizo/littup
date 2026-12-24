@@ -15,7 +15,7 @@
 <body>
   <p><a href="./">LittUP</a></p>
   <h1>Privacy policy</h1>
-  <p>Last updated: 5 December 2026.</p>
+  <p>Last updated: 24 December 2026.</p>
   <p>LittUP is an open-source SSH client for Android. The developer does not collect, receive, sell or share any data through the app. The app has no accounts, analytics, advertising or crash reporting, and no server of its own.</p>
 
   <h2>Data kept on your device</h2>
@@ -23,6 +23,7 @@
     <li>The machines you add: name, address, port and user name.</li>
     <li>Passwords and private keys, only if you choose to remember them.</li>
     <li>SSH host key fingerprints and your theme choice.</li>
+    <li>Your update preferences: whether to check for updates, when the last check happened and the version you declined.</li>
   </ul>
   <p>This data is kept in the app's private storage, encrypted with keys held by the Android Keystore. Depending on your Android settings, the system may include the app's encrypted data in a device backup. Clearing the app's data or uninstalling it removes the data from the device.</p>
 
@@ -30,12 +31,14 @@
   <ul>
     <li>SSH connections to the machines you configure. Your credentials and what you type are sent only to those machines.</li>
     <li>While the app is open, a connection test to each saved address and port to show whether it is reachable.</li>
-    <li>If you tap the version link, your browser opens the project page on GitHub, which has its own privacy policy.</li>
+    <li>Update check: at most once a day, and when you tap <em>Check for updates now</em>, the app asks GitHub (api.github.com) for the latest release of the project. It sends no account, token or device identifier, only a fixed <code>User-Agent: littup</code>; GitHub sees the request like any web request, including your IP address. You can turn the daily check off in Settings. Installs from Google Play or F-Droid never check on their own. The first check happens at least 24 hours after the app is first opened. A completed check counts once a day; a failed attempt may be retried.</li>
+    <li>Update download: only when you accept an update, the app downloads the APK from GitHub (github.com and its release-asset servers). Before installing, it checks the file against the SHA-256 published by GitHub and the Android signing certificate of the installed app. Android always asks for your confirmation to install.</li>
+    <li>If you tap the version link, <em>View on GitHub</em> in an update, or an update button that opens a store or release page, your browser or store opens that page, which has its own privacy policy.</li>
   </ul>
   <p>Networks and services you use to reach your machines, such as Tailscale, have their own policies.</p>
 
   <h2>Permissions</h2>
-  <p><strong>Internet</strong> is used for the connections above. <strong>Notifications</strong> are optional and created on the device to tell you that an agent needs attention; <strong>vibration</strong> accompanies them.</p>
+  <p><strong>Internet</strong> is used for the connections above. <strong>Notifications</strong> are optional and created on the device to tell you that an agent needs attention; <strong>vibration</strong> accompanies them. <strong>Install unknown apps</strong> (<code>REQUEST_INSTALL_PACKAGES</code>) is used only to hand an update you accepted to the Android installer; Android asks you to allow it first, and you can revoke it at any time in the Android settings for the app.</p>
 
   <h2>Contact</h2>
   <p>Questions about this policy: <a href="https://github.com/richizo/littup/issues">open an issue on GitHub</a>. Do not include passwords, keys or private addresses.</p>
