@@ -27,6 +27,8 @@ dependencies:
   package_info_plus: ^10.2.2
   url_launcher: ^6.3.3
   material_ui: ^1.14.0
+  # SHA-256 of the downloaded update APK, computed while streaming.
+  crypto: ^3.0.6
 
 dev_dependencies:
   flutter_test:

@@ -52,6 +52,8 @@ the palette icon; persisted in the Android Keystore.
 - Prefix loaded from host `~/.config/herdr/config.toml`.
 - Reconnect with backoff (max 3 tries), host-key pinning with
   "forget pin" on mismatch.
+- Checks GitHub for new releases at most once a day (can be turned off in
+  Settings) and, on sideloaded installs, updates the app after you confirm.
 
 ## SSH algorithms
 

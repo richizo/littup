@@ -20,6 +20,29 @@ provenance have been verified. An empty failed-upload placeholder can be
 retried. A published release, a tag pointing to another commit, or a completed
 asset with different bytes requires investigation.
 
+## Immutability and compromise
+
+Release immutability is enabled: after publishing, the tag and the APK of a
+release cannot change. v0.1.9 was published before that and is not immutable.
+
+If the signing key or the GitHub account may be compromised: stop offering
+updates (unpublish the newest release and do not publish another), revoke
+access and tokens, tell users through the repository and website, then rotate
+the key. Installed apps accept a rotated key when the new APK's signing lineage
+contains the installed certificate, so rotate with a lineage rather than a
+fresh key.
+
+## Names the installed apps depend on
+
+Installed apps update themselves from the latest release, so two names are a
+contract: the tag must be `vX.Y.Z` (digits only, no suffix) and the APK must be
+named `app-release.apk`. GitHub publishes the SHA-256 of each asset (`digest`);
+the app checks the download against it and then against the signing certificate
+and `versionCode`. A release without that asset or digest is only offered as a
+link to its page. To fix a bad release, publish a higher version: deleting the
+release only makes the app report that it is up to date. Anyone on 0.1.9 or
+older installs the first version with this feature by hand.
+
 ## Release notes
 
 The draft starts from GitHub's generated notes, grouped by the pull request
@@ -29,6 +52,9 @@ pull requests before the release, and label each `Version x.y.z` pull request
 `skip-changelog`: the configuration can exclude labels and authors but not
 titles.
 
+The notes are shown inside the app as plain text, so review them in the draft
+before publishing and keep links and Markdown out of them.
+
 Before publishing, edit the draft so that it lists the changes a user can see.
 Pull requests by Dependabot are left out of the generated notes, so mention a
 dependency update that fixes a vulnerability by hand. When a release fixes a
@@ -36,9 +62,15 @@ vulnerability that has a CVE, name the CVE identifier in the Security section.
 
 ## Google Play
 
+Do not upload the current bundle to Play yet. The app declares
+`REQUEST_INSTALL_PACKAGES` for self-updates, which Play restricts, and its
+policy rejects updates outside Play. Play needs a build flavor without the
+installer, its permission and its receiver first.
+
 Each run also builds `app-release.aab`, signed with the same key, and keeps it
-for 30 days as the `app-release-aab` workflow artifact. Upload it by hand in
-Play Console. When enrolling in Play App Signing, choose to provide your own
+for 30 days as the `app-release-aab` workflow artifact. Once a `store` flavor
+exists, upload it by hand in Play Console; until then the bundle is not for
+upload. When enrolling in Play App Signing, choose to provide your own
 app signing key and use this keystore, so that Play and GitHub installs can
 update each other. Follow the export steps shown by Play Console on your own
 machine; the keystore never belongs in the repository.

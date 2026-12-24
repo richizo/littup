@@ -2,6 +2,8 @@
     <!-- Required for SSH sockets in release builds (debug/profile
          manifests already declare it; main was missing). -->
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- Auto-update: hands the verified APK to the system installer. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
     <application
         android:label="littup"
         android:name="${applicationName}"
@@ -35,6 +37,9 @@
                 <data android:scheme="littup" android:host="herdr"/>
             </intent-filter>
         </activity>
+        <receiver
+            android:name=".update.InstallStatusReceiver"
+            android:exported="false"/>
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
         <meta-data
