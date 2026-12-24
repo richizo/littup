@@ -1,6 +1,6 @@
 import 'dart:convert';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:xterm/xterm.dart';
 
@@ -14,7 +14,7 @@ void main() {
   ) async {
     final sent = <String>[];
     await tester.pumpWidget(MaterialApp(
-      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      localizationsDelegates: littupLocalizationsDelegates,
       supportedLocales: AppLocalizations.supportedLocales,
       theme: littupThemes.first.toThemeData(),
       home: TerminalScreen(

@@ -29,7 +29,7 @@ workflows:
       - flutter-analyze@0.3.2:
           inputs:
             - project_location: .
-            - fail_severity: warning
+            - fail_severity: info
       - flutter-test@1.1.0:
           inputs:
             - project_location: .
