@@ -136,6 +136,9 @@
       }
     }
   },
+  "language": "Language",
+  "languageSystem": "System default",
+  "languageSaveFailed": "Could not save the language. It applies until the app closes.",
   "settings": "Settings",
   "close": "Close",
   "updateAutoCheck": "Check for updates automatically",

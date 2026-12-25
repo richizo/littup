@@ -16,6 +16,7 @@ import 'package:littup/hosts/host_connector.dart';
 import 'package:littup/hosts/host_probe.dart';
 import 'package:littup/hosts/host_repository.dart';
 import 'package:littup/hosts/saved_host.dart';
+import 'package:littup/l10n/locale_preference.dart';
 import 'package:littup/l10n/l10n.dart';
 import 'package:littup/ssh/reconnecting_connection.dart';
 import 'package:littup/ssh/ssh_connection.dart';
@@ -64,6 +65,8 @@ void main() {
   WidgetsFlutterBinding.ensureInitialized();
   runApp(const LittupApp());
   // Background init; failures must never block the first frame.
+  // Own task so a slow step below cannot delay the saved language.
+  Future.microtask(loadPersistedLocale);
   Future.microtask(() async {
     try {
       await LittupLinks(onLink: _onDeepLink).init();
@@ -110,16 +113,20 @@ class LittupApp extends StatelessWidget {
               : Brightness.dark,
           systemNavigationBarContrastEnforced: false,
         ),
-        child: MaterialApp(
-          title: 'littup',
-          localizationsDelegates: littupLocalizationsDelegates,
-          supportedLocales: AppLocalizations.supportedLocales,
-          theme: theme.toThemeData(),
-          navigatorObservers: [routeObserver],
-          home: ConnectScreen(
-            repository: repository,
-            connector: connector,
-            updates: updates,
+        child: ValueListenableBuilder<Locale?>(
+          valueListenable: localeNotifier,
+          builder: (context, locale, _) => MaterialApp(
+            title: 'littup',
+            locale: locale,
+            localizationsDelegates: littupLocalizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            theme: theme.toThemeData(),
+            navigatorObservers: [routeObserver],
+            home: ConnectScreen(
+              repository: repository,
+              connector: connector,
+              updates: updates,
+            ),
           ),
         ),
       ),

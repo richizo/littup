@@ -1,9 +1,11 @@
 import 'dart:async';
 
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'package:littup/l10n/l10n.dart';
+import 'package:littup/l10n/locale_preference.dart';
 import 'package:littup/theme/littup_themes.dart';
 import 'package:littup/ui/settings_sheet.dart';
 import 'package:littup/update/update_controller.dart';
@@ -227,5 +229,27 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('the language buttons switch the saved language', (tester) async {
+    FlutterSecureStorage.setMockInitialValues({});
+    localeNotifier.value = null;
+    addTearDown(() => localeNotifier.value = null);
+    await pumpSheet(tester);
+    await tester.tap(find.text('Settings'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Português'));
+    await tester.pumpAndSettle();
+    expect(localeNotifier.value, const Locale('pt'));
+    expect(await const FlutterSecureStorage().read(key: 'ui.locale'), 'pt');
+
+    await tester.tap(find.text('English'));
+    await tester.pumpAndSettle();
+    expect(localeNotifier.value, const Locale('en'));
+
+    await tester.tap(find.text('System default'));
+    await tester.pumpAndSettle();
+    expect(localeNotifier.value, isNull);
   });
 }
