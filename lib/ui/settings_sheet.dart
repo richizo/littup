@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import 'package:littup/l10n/l10n.dart';
+import 'package:littup/l10n/locale_preference.dart';
 import 'package:littup/theme/littup_themes.dart';
 import 'package:littup/ui/update_dialog.dart';
 import 'package:littup/update/install_origin.dart';
@@ -57,6 +58,13 @@ class _SettingsSheetState extends State<SettingsSheet> {
     if (saved) return;
     if (mounted) setState(() => _auto = !value);
     messenger?.showSnackBar(SnackBar(content: Text(failure)));
+  }
+
+  Future<void> _setLanguage(String code) async {
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    final failure = context.l10n.languageSaveFailed;
+    final saved = await setLocalePreference(code.isEmpty ? null : Locale(code));
+    if (!saved) messenger?.showSnackBar(SnackBar(content: Text(failure)));
   }
 
   Future<void> _onCheckTap() async {
@@ -121,6 +129,31 @@ class _SettingsSheetState extends State<SettingsSheet> {
                     style: TextStyle(fontSize: 12, color: c.textDim),
                   ),
                 ],
+                const SizedBox(height: 12),
+                Text(l10n.language),
+                const SizedBox(height: 8),
+                SizedBox(
+                  width: double.infinity,
+                  child: ValueListenableBuilder<Locale?>(
+                    valueListenable: localeNotifier,
+                    builder: (context, locale, _) => SegmentedButton<String>(
+                      showSelectedIcon: false,
+                      segments: [
+                        ButtonSegment(
+                          value: '',
+                          label: Text(l10n.languageSystem),
+                        ),
+                        const ButtonSegment(value: 'en', label: Text('English')),
+                        const ButtonSegment(
+                          value: 'pt',
+                          label: Text('Português'),
+                        ),
+                      ],
+                      selected: {locale?.languageCode ?? ''},
+                      onSelectionChanged: (value) => _setLanguage(value.first),
+                    ),
+                  ),
+                ),
                 const SizedBox(height: 8),
                 if (isStore)
                   Padding(
